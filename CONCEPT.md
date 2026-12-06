@@ -503,7 +503,7 @@ commentFeedPath(target, date): Promise<string>   // 'b7b/8ec59ab09c61ab7b.json'
 ```
 
 - **The file** of a comment is `/appdata/<client-host>/comments/<hash3>/<hash>.json`, the layout RFC-7 recommends: `<hash>` is the first 16 hex characters of the SHA-256 of `<target host> <yyyymmddhh>`, the hour of `date_published` in UTC, and `<hash3>` its last three characters, which spread the files over at most 4,096 directories. Every device finds a comment's file from its target and date. A new file gets `title` "Comments by <host>", `home_page_url`, `feed_url` and the owner's socialspec account, so that targets with `requireSocialSpec` accept it; it has no `_pups` marker and isn't registered.
-- **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, `delete()` removes it and deletes the file once it is empty.
+- **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, `delete()` removes it, and keeps the file when it is empty: RFC-4 servers delete a comment only when its feed is readable and no longer has it, or answers 410, never on a 404.
 - **Submitting**: after each write, unless `submit: false`, the library waits until the public file shows the change, then sends the webmention with `source` = file URL + `#<id>` to the target's `_submissions.url`. It sends no RFC-11 mentions for comments.
 
 ### Errors

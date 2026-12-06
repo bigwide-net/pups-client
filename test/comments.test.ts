@@ -111,8 +111,8 @@ describe('comments', () => {
     expect(received.map(([source, target]) => [source, target])).toEqual([[posted.source, `${group}#a8Kd03XpQz`], [posted.source, `${group}#a8Kd03XpQz`]])
   })
 
-  it('are deleted from their file, which goes once it is empty, and the deletion is submitted', async () => {
-    const { mock, session, received, read } = await connect()
+  it('are deleted from their file, which stays when it is empty (RFC-4: a 404 deletes nothing), and the deletion is submitted', async () => {
+    const { session, received, read } = await connect()
     const a = await session.comments.post({ target: `${group}#a8Kd03XpQz`, content_text: 'A' })
     const b = await session.comments.post({ target: `${group}#a8Kd03XpQz`, content_text: 'B' }, { submit: false })
     expect(received).toHaveLength(1)
@@ -120,7 +120,7 @@ describe('comments', () => {
     if (a.path == b.path) expect(read(a.path).items).toEqual([a.item])
     const deleted = await session.comments.delete(a.source)
     expect(deleted.item).toEqual(a.item)
-    expect(mock.state.files.has(a.path)).toBe(false)
+    expect(read(a.path).items).toEqual([])
     expect(received.at(-1)).toEqual([a.source, `${group}#a8Kd03XpQz`])
     expect(await session.comments.get(a.source)).toBeUndefined()
     expect(isPupsError(await session.comments.delete(a.source).catch(e => e), 'not_found')).toBe(true)

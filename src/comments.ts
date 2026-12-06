@@ -166,8 +166,9 @@ export class PupsComments {
   }
 
   /**
-   * Removes a comment from its comment feed, deletes the file once it is empty, and submits again with the same
-   * `source`, so that the RFC-4 server deletes the republished comment if the target allows it.
+   * Removes a comment from its comment feed and submits again with the same `source`, so that the RFC-4 server
+   * deletes the republished comment if the target allows it. A file whose last comment is removed stays, with no
+   * items: RFC-4 servers delete only when the feed is readable and no longer has the comment, never on a 404.
    * @throws {PupsError} `not_found` if the comment doesn't exist.
    */
   async delete(source: string, options: SubmitOption = {}): Promise<CommentResult> {
@@ -179,8 +180,7 @@ export class PupsComments {
       if (!file || !doc || !item) throw new PupsError('not_found', `There is no comment ${source}.`)
       const items = doc.items.filter(i => i.id != id)
       try {
-        if (items.length) await this.#session.replace(path, { ...doc, items }, file.etag, { contentType: 'application/feed+json', signal: options.signal })
-        else await this.#session.delete(path, { ifMatch: file.etag, signal: options.signal })
+        await this.#session.replace(path, { ...doc, items }, file.etag, { contentType: 'application/feed+json', signal: options.signal })
       } catch (e) {
         if (isPupsError(e, 'precondition_failed') && attempt < 5) continue
         throw e
