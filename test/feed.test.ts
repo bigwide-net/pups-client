@@ -175,6 +175,28 @@ describe('posting', () => {
     expect(await errorCode(feed.addPost({ title: 'No content' }))).toBe('invalid_request')
   })
 
+  it('starts the HTML of a reply with the fallback of inReplyTo, replacing one that the input has (RFC-1)', async () => {
+    const { session } = await connect()
+    const feed = session.feed()
+    await feed.create({ title: 'Notes' })
+    const fallback = (inner: string) => `<p class="without-extension-source-inreplyto">In reply to ${inner}</p>`
+    const reply = await feed.addPost({ content_html: '<p>Yes!</p>', _source: { inReplyTo: 'https://rss.chat/?id=204' } })
+    expect(reply.item.content_html).toBe(`${fallback('<a href="https://rss.chat/?id=204">https://rss.chat/?id=204</a>')}<p>Yes!</p>`)
+    const own = `<p class="without-extension-source-inreplyto">Re: <a href="https://rss.chat/">Dave</a></p>\n<p>No!</p>`
+    const titled = await feed.addPost({ content_html: own, _source: { inReplyTo: { value: 'https://rss.chat/?id=204', feedTitle: 'Dave Winer' } } })
+    expect(titled.item.content_html).toBe(`${fallback('<a href="https://rss.chat/?id=204">Dave Winer</a>')}<p>No!</p>`)
+    // Plain text and Markdown get none; an item that answers nothing loses one.
+    expect((await feed.addPost({ markdown: 'Hm', _source: { inReplyTo: 'https://rss.chat/?id=204' } })).item).not.toHaveProperty('content_html')
+    expect((await feed.addPost({ content_html: own })).item.content_html).toBe('\n<p>No!</p>')
+
+    // Edits write it again: once, with the current target, and not at all once the post no longer replies.
+    const edited = await feed.editPost(titled.id, { content_html: `${titled.item.content_html}<p>Really.</p>` })
+    expect(edited.item.content_html).toBe(`${fallback('<a href="https://rss.chat/?id=204">Dave Winer</a>')}<p>No!</p><p>Really.</p>`)
+    const retargeted = await feed.editPost(titled.id, item => ({ ...item, _source: { inReplyTo: { value: 'https://b.example/2', feedTitle: 'B' } } }))
+    expect(retargeted.item.content_html).toBe(`${fallback('<a href="https://b.example/2">B</a>')}<p>No!</p><p>Really.</p>`)
+    expect((await feed.editPost(titled.id, { _source: null })).item.content_html).toBe('<p>No!</p><p>Really.</p>')
+  })
+
   it('ignores an index or a delete in the input: the server gives new posts their index', async () => {
     const { session } = await connect()
     const feed = session.feed()

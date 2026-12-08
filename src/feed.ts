@@ -6,7 +6,7 @@ import { accessLevel, type AccessLevel } from './host-meta.js'
 import type { Mentions, MentionReport, MentionSource, PlannedMention, Submission } from './mentions.js'
 import type { Scope } from './scopes.js'
 import type { Body, PupsSession } from './session.js'
-import { isObject, randomString, replyTarget } from './util.js'
+import { isObject, randomString, replyTarget, withInReplyToFallback } from './util.js'
 
 /** The link relation that registers a feed in `host-meta.json` (RFC-7). A placeholder in RFC-7. */
 export const FEED_REL = 'https://bigwide.net/ns/feed'
@@ -349,6 +349,15 @@ function extensionForType(type: string): string | undefined {
   return entries.find(([, t]) => t.served == essence)?.[0] ?? entries.find(([, t]) => t.accepted.includes(essence))?.[0]
 }
 
+/**
+ * Gives the `content_html` of a reply the fallback of `inReplyTo` (RFC-1 "Fallback HTML"): removes any existing one,
+ * and adds a fresh one at the start while the item answers something. Plain text and Markdown get none.
+ */
+function setReplyFallback(item: Record<string, unknown>) {
+  if (typeof item.content_html == 'string')
+    item.content_html = withInReplyToFallback(item.content_html, isObject(item._source) ? item._source.inReplyTo : undefined)
+}
+
 /** The answer to a POST of an item, checked. */
 function posted(body: unknown, path: string): Posted {
   if (!isObject(body) || !isObject(body.item) || typeof body.item.id != 'string' || typeof body.address != 'string')
@@ -582,6 +591,8 @@ export class PupsFeed {
    * its page. Upload media with `uploadMedia()` before posting.
    * With the option `mentions`, the domains the post names and the author of the item it answers are notified
    * (RFC-11) once the post is visible; see `PostResult.mentions`.
+   * A reply (an item with `_source.inReplyTo`) gets the "In reply to …" fallback HTML at the start of its
+   * `content_html` (RFC-1 "Fallback HTML"), replacing any that the input has; plain text and Markdown get none.
    * @returns the post as stored, with `url`: its address, which never changes. The post's page, if it has one, is
    *   `item.url`.
    * @throws {PupsError} `not_found` if the feed doesn't exist; `not_pups_controlled`; `unsupported` if the server
@@ -626,7 +637,8 @@ export class PupsFeed {
    * Edits a post (RFC-7 "Posting items"): reads it from its archive, applies `changes`, and sends it to the server,
    * which replaces it in its archive and in the feed file and sets `date_modified`. `changes` is either an object (a
    * value sets a field, `null` removes it), or a function that gets a copy of the item and returns the new item, or
-   * `undefined` to leave it unchanged. The post keeps its id and index.
+   * `undefined` to leave it unchanged. The post keeps its id and index. The "In reply to …" fallback HTML of
+   * `content_html` is written again, as in `addPost()`, and removed if the post no longer answers anything.
    *
    * Apps should edit posts only when the owner asks them to, whichever app created them. With the option
    * `mentions`, everyone the old or the new version mentions is notified.
@@ -639,6 +651,7 @@ export class PupsFeed {
     const old = current.item
     const changed = typeof changes == 'function' ? await changes(clone(old)) : this.#applyChanges(clone(old), changes)
     if (!changed) return current
+    setReplyFallback(changed)
     // The index names the post for the server (RFC-7 "Posting items"), and never changes.
     const { _pups: _marker, ...rest } = changed
     const { item, address } = await this.#post({ ...rest, id, _archive: { ...isObject(rest._archive) ? rest._archive : {}, ...old._archive } }, signal)
@@ -849,6 +862,7 @@ export class PupsFeed {
     if (markdown !== undefined) this.#setMarkdown(item, markdown)
     if (item.content_html === undefined && item.content_text === undefined)
       throw new PupsError('invalid_request', 'A post needs content_html, content_text or markdown (JSON Feed requires content).')
+    setReplyFallback(item)
     // An item with an index names an existing item; the server gives new items theirs (RFC-7 "Posting items").
     delete item._pups
     if (isObject(item._archive)) {

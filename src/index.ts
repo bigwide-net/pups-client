@@ -48,7 +48,15 @@ export type { CommentChanges, CommentInput, CommentResult } from './comments.js'
 export { MENTION_REL, Mentions } from './mentions.js'
 export type { Delivery, DeliveryStatus, FoundItem, MentionReport, MentionSource, MentionsOptions, PlannedMention, PostChange, PostMentions, Submission, SubmissionStatus } from './mentions.js'
 export { accountHost, findHandles, handleText, itemHandles, visibleText } from './handles.js'
-export { replyTarget } from './util.js'
+export {
+  INREPLYTO_FALLBACK_CLASS,
+  inReplyToFallback,
+  inReplyToFallbackHref,
+  replyTarget,
+  stripFallbackHtml,
+  stripInReplyToFallback,
+  withInReplyToFallback,
+} from './util.js'
 export type { InReplyTo } from './util.js'
 export type { HandleSource } from './handles.js'
 export type { AccessLevel, HostMetaDocument, HostMetaLink } from './host-meta.js'

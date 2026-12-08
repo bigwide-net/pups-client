@@ -3,7 +3,7 @@ import type { FeedAttachment, FeedAuthor, FeedDocument, FeedItem } from './feed.
 import type { Submission } from './mentions.js'
 import { pathFromPublicUrl } from './paths.js'
 import type { PupsSession } from './session.js'
-import { type InReplyTo, isObject, randomString, replyTarget } from './util.js'
+import { type InReplyTo, isObject, randomString, replyTarget, stripInReplyToFallback } from './util.js'
 
 const RFC1_URL = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
 const JSON_FEED = 'https://jsonfeed.org/version/1.1'
@@ -90,6 +90,14 @@ function setMarkdown(item: FeedItem, markdown: string | null) {
   if (markdown !== null && item.content_html === undefined) item.content_text = markdown
 }
 
+/**
+ * Removes the "In reply to …" fallback from `content_html`: the RFC-4 server adds it when it republishes the comment,
+ * and the submission holds only what its author wrote (RFC-1 "Fallback HTML", RFC-4 "What is republished").
+ */
+function stripReplyFallback(item: FeedItem) {
+  if (typeof item.content_html == 'string') item.content_html = stripInReplyToFallback(item.content_html)
+}
+
 function checkContent(item: FeedItem) {
   if (item.content_html === undefined && item.content_text === undefined)
     throw new PupsError('invalid_request', 'A comment needs content_html, content_text or markdown (JSON Feed requires content).')
@@ -121,6 +129,8 @@ export class PupsComments {
    * Publishes a comment: adds it at the top of its comment feed, which is created if needed, and submits it to the
    * target, once it is visible at its public URL. Its `_source.inReplyTo` is RFC-1's object form: the target, its feed,
    * and a title as `inReplyToTitle` describes, given or read from the target (left out if it can't be read).
+   * Comments carry no "In reply to …" fallback HTML: the RFC-4 server adds it when it republishes them (RFC-1
+   * "Fallback HTML"), and removes any that the input's `content_html` has.
    * @throws {PupsError} `invalid_request` for a bad target or missing content; `invalid_feed` if the file holds
    *   something else; the errors of writing.
    */
@@ -128,6 +138,7 @@ export class PupsComments {
     const { target, inReplyToTitle, markdown, ...fields } = input
     const item: FeedItem = { id: randomString(12), ...fields, date_published: now() }
     if (markdown !== undefined) setMarkdown(item, markdown)
+    stripReplyFallback(item)
     checkContent(item)
     const path = await this.pathFor(target, item.date_published!)
     item._source = { about: RFC1_URL, ...isObject(item._source) ? item._source : {}, inReplyTo: await this.#inReplyTo(target, inReplyToTitle, options.signal) }
@@ -149,7 +160,8 @@ export class PupsComments {
 
   /**
    * Changes a comment in its comment feed, keeping `id`, `date_published` and the target, sets `date_modified`, and
-   * submits it again with the same `source`. RFC-4 servers apply it only if the target allows edits.
+   * submits it again with the same `source`. RFC-4 servers apply it only if the target allows edits. An "In reply to …"
+   * fallback in `content_html` is removed, as in `post()`.
    * @throws {PupsError} `not_found` if the comment doesn't exist.
    */
   async edit(source: string, changes: CommentChanges | ((item: FeedItem) => FeedItem), options: SubmitOption = {}): Promise<CommentResult> {
@@ -252,6 +264,7 @@ export class PupsComments {
       else if (value === null) delete (item as Record<string, unknown>)[key]
       else if (value !== undefined) (item as Record<string, unknown>)[key] = value
     }
+    stripReplyFallback(item)
     checkContent(item)
     // The comment stays the same submission: same id, date, target and therefore file.
     const source = isObject(item._source) ? item._source : {}
