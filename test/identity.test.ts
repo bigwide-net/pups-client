@@ -52,14 +52,15 @@ describe('discovery', () => {
     expect(server.jwksUri).toBe('https://tim.example.com/pups/jwks.json')
   })
 
-  it('needs both jwks_uri and the scope', () => {
+  it('needs the scope, and no jwks_uri in the configuration document', () => {
     const { config } = createMockServer().state
     const parse = (changes: Record<string, unknown>) => parseConfig({ ...config, ...changes }, 'https://tim.example.com/', ['tim.example.com'])
     expect(parse({}).identityTokens).toBe(true)
-    expect(parse({ jwks_uri: undefined }).identityTokens).toBe(false)
+    // The keys are announced in host-meta.json (RFC-10), so the document needs no jwks_uri.
+    const without = parse({ jwks_uri: undefined })
+    expect([without.identityTokens, 'jwksUri' in without]).toEqual([true, false])
     const insecure = parse({ jwks_uri: 'http://tim.example.com/jwks.json' })
-    expect(insecure.identityTokens).toBe(false)
-    expect('jwksUri' in insecure).toBe(false)
+    expect([insecure.identityTokens, 'jwksUri' in insecure]).toEqual([true, false])
     expect(parse({ scopes_supported: ['identify'] })).toMatchObject({ identityTokens: false, jwksUri: config.jwks_uri })
   })
 

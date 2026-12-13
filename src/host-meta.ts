@@ -1,4 +1,4 @@
-import { PUPS_REL } from './discovery.js'
+import { IDENTITY_KEYS_REL, PUPS_REL } from './discovery.js'
 import { errorFromResponse, PupsError } from './errors.js'
 import { pathFromPublicUrl, wellKnownEntryFor } from './paths.js'
 import { writeScopePaths } from './scopes.js'
@@ -51,7 +51,7 @@ export interface HostMetaDocument {
 const PUPS_PROPERTY_PREFIX = 'https://bigwide.net/ns/pups#'
 
 /** Rels nobody may register through PUPS (RFC-6 "Links"). */
-const reservedRels = new Set([PUPS_REL, 'http://webfinger.net/rel/profile-page', 'me', 'authorization_endpoint', 'openid'])
+const reservedRels = new Set([PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'me', 'authorization_endpoint', 'openid'])
 
 const maxPropertyLength = 2048
 

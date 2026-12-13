@@ -9,6 +9,11 @@ import { archiveOwner, HttpError, isFeed, isFeedPath, isKept, KeptFeed, type Kep
  * `state.sites`; for those, the mock follows redirects like `fetch` does unless `redirect` is `'manual'`, keeping
  * every header, as the worst case.
  */
+const PAGES_REL = 'https://bigwide.net/ns/pages'
+/** The former name of PAGES_REL (RFC-15), which servers accept in the host-meta endpoint until a later version. */
+const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
+const currentRel = (rel: unknown) => rel == LEGACY_PAGES_REL ? PAGES_REL : rel
+
 export interface MockOptions {
   domain?: string
   postFallback?: boolean
@@ -69,7 +74,7 @@ export function createMockServer(options: MockOptions = {}) {
       { path: '/feed.json', url: `${origin}/feed.json`, rels: ['https://bigwide.net/ns/feed'] },
       { path: '/feed/', url: `${origin}/feed/`, rels: ['https://bigwide.net/ns/feed'] },
       { path: '/.well-known/about.md', url: `${origin}/.well-known/about.md`, properties: ['https://bigwide.net/ns/name'] },
-      { path: '/pups/pages/', url: `${origin}/pups/pages/`, rels: ['https://bigwide.net/ns/webpup-pages'],
+      { path: '/pups/pages/', url: `${origin}/pups/pages/`, rels: [PAGES_REL],
         properties: ['https://bigwide.net/ns/webpup-footer'], link_properties: ['https://bigwide.net/ns/webpup-hidden'] },
       { path: '/pups/private/notes/' },
     ],
@@ -346,21 +351,22 @@ export function createMockServer(options: MockOptions = {}) {
       const grant = grantForAccess(request.headers.get('Authorization')?.slice(7) ?? '')
       if (!grant) return apiError(401, 'invalid_token')
       const body = await request.json() as Record<string, any>
+      body.rel = currentRel(body.rel)
       if (body.action == 'add') {
-        hostMeta.links = hostMeta.links.filter(l => l.rel != body.rel || l.href != body.href)
+        hostMeta.links = hostMeta.links.filter(l => currentRel(l.rel) != body.rel || l.href != body.href)
         hostMeta.links.push({ rel: body.rel, href: body.href, type: body.type, ...body.titles && { titles: body.titles },
           properties: { ...body.properties, 'https://bigwide.net/ns/pups#client': grant.clientId } })
         return json(201, {})
       }
       if (body.action == 'order') {
-        const others = hostMeta.links.filter(l => l.rel != body.rel)
-        const mine = (body.hrefs as string[]).map(h => hostMeta.links.find(l => l.rel == body.rel && l.href == h))
+        const others = hostMeta.links.filter(l => currentRel(l.rel) != body.rel)
+        const mine = (body.hrefs as string[]).map(h => hostMeta.links.find(l => currentRel(l.rel) == body.rel && l.href == h))
         if (mine.some(l => !l) || mine.length != hostMeta.links.length - others.length) return apiError(409, 'conflict')
         hostMeta.links = [...others, ...mine as Record<string, unknown>[]]
         return new Response(null, { status: 204 })
       }
       if (body.action == 'remove') {
-        hostMeta.links = hostMeta.links.filter(l => l.rel != body.rel || l.href != body.href)
+        hostMeta.links = hostMeta.links.filter(l => currentRel(l.rel) != body.rel || l.href != body.href)
         return new Response(null, { status: 204 })
       }
       hostMeta.properties[body.property!] = body.value!

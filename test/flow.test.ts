@@ -311,7 +311,7 @@ describe('host-meta.json', () => {
 
   it('adds pages with titles and link properties, and orders them', async () => {
     const { session, mock } = await connect({ scopes: ['write:/pups/pages/'] })
-    const rel = 'https://bigwide.net/ns/webpup-pages', hidden = 'https://bigwide.net/ns/webpup-hidden'
+    const rel = 'https://bigwide.net/ns/pages', hidden = 'https://bigwide.net/ns/webpup-hidden'
     const url = (n: string) => `https://tim.example.com/pups/pages/${n}.md`
     expect(session.hostMeta.allowedLinkProperties('/pups/pages/now.md')).toEqual([hidden])
     await session.hostMeta.addLink({ rel, href: '/pups/pages/now.md', type: 'text/markdown' })
@@ -321,6 +321,19 @@ describe('host-meta.json', () => {
     await session.hostMeta.orderLinks(rel, ['/pups/pages/imprint.md', url('now')])
     expect(mock.state.hostMeta.links.filter(l => l.rel == rel).map(l => l.href)).toEqual([url('imprint'), url('now')])
     expect(await errorCode(session.hostMeta.orderLinks(rel, [url('now')]))).toBe('conflict')
+  })
+
+  it('writes pages with the new rel, and the mock server takes the former one like the servers', async () => {
+    const { session, mock } = await connect({ scopes: ['write:/pups/pages/'] })
+    const [rel, old] = ['https://bigwide.net/ns/pages', 'https://bigwide.net/ns/webpup-pages']
+    const url = (n: string) => `https://tim.example.com/pups/pages/${n}.md`
+    expect(session.hostMeta.allowsRel(rel, '/pups/pages/now.md')).toBe(true)
+    mock.state.hostMeta.links.push({ rel: old, href: url('owner') })
+    await session.hostMeta.addLink({ rel, href: '/pups/pages/now.md' })
+    await session.hostMeta.orderLinks(old, [url('now'), url('owner')])
+    expect(mock.state.hostMeta.links.filter(l => l.rel == rel || l.rel == old).map(l => [l.rel, l.href])).toEqual([[rel, url('now')], [old, url('owner')]])
+    await session.hostMeta.removeLink({ rel: old, href: '/pups/pages/now.md' })
+    expect(mock.state.hostMeta.links.map(l => l.href)).not.toContain(url('now'))
   })
 
   it('is unsupported without a host_meta_endpoint', async () => {

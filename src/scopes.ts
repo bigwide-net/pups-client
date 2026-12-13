@@ -71,7 +71,7 @@ export function validateScopes(scopes: readonly string[], server: PupsServer, cl
     if (scope == 'identify') continue
     if (scope == IDENTITY_SCOPE) {
       if (server.identityTokens) continue
-      throw new PupsError('invalid_scope', `"${scope}": ${new URL(server.domain).host} doesn't issue identity tokens (no jwks_uri, or ${IDENTITY_SCOPE} missing from scopes_supported). Check server.identityTokens before asking (RFC-10).`)
+      throw new PupsError('invalid_scope', `"${scope}": ${new URL(server.domain).host} doesn't issue identity tokens (${IDENTITY_SCOPE} is missing from scopes_supported). Check server.identityTokens before asking (RFC-10).`)
     }
     const read = readScopePath(scope)
     if (read !== undefined && !read.startsWith('/pups/private/'))

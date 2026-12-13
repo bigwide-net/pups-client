@@ -458,7 +458,7 @@ export class PupsSession {
   /** Gets or renews a token exchange's result, renewing the access token once if the server rejects it. */
   async #exchange(audience: string, read: boolean, signal?: AbortSignal): Promise<IdentityToken> {
     if (!this.server.identityTokens)
-      throw new PupsError('unsupported', `${this.server.issuer} doesn't issue identity tokens (no jwks_uri, or ${IDENTITY_SCOPE} missing from scopes_supported).`)
+      throw new PupsError('unsupported', `${this.server.issuer} doesn't issue identity tokens (${IDENTITY_SCOPE} is missing from scopes_supported).`)
     if (!this.scopes.includes(IDENTITY_SCOPE))
       throw new PupsError('insufficient_scope', `The session has no ${IDENTITY_SCOPE} scope. Log in again and ask for it.`)
     checkAudience(audience)

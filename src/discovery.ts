@@ -4,6 +4,11 @@ import { fetchWithTimeout, parseUrl } from './util.js'
 
 /** The link relation in `host-meta.json` that points to the PUPS configuration document. A placeholder in RFC-6 0.1. */
 export const PUPS_REL = 'https://bigwide.net/ns/personal-storage'
+/**
+ * Link relation of the JWK Set in `host-meta.json` (RFC-10 "Announcing the keys"): servers that check an identity token
+ * find the domain's keys through it. Only the server writes it, never an app.
+ */
+export const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys'
 
 /** The `spec_version` values this library implements. */
 export const SUPPORTED_SPEC_VERSIONS: readonly string[] = ['0.1']
@@ -61,13 +66,13 @@ export interface PupsServer {
    */
   keptFeeds: boolean
   /**
-   * Where the server publishes the public keys of its identity tokens (RFC-10 `jwks_uri`); absent if it doesn't
-   * issue any.
+   * The `jwks_uri` of the configuration document, if it has one. Informational: the keys that count are those that
+   * the domain's `host-meta.json` links (RFC-10 "Announcing the keys"), and apps never need them.
    */
   jwksUri?: string
   /**
-   * Whether the server issues identity tokens (RFC-10): it has a `jwks_uri` and lists `identity-tokens` in
-   * `scopes_supported`. Check it before asking for the scope `identity-tokens`.
+   * Whether the server issues identity tokens (RFC-10): it lists `identity-tokens` in `scopes_supported`. Check it
+   * before asking for the scope `identity-tokens`.
    */
   identityTokens: boolean
   maxUploadBytes: number
@@ -195,7 +200,7 @@ export function parseConfig(json: unknown, domain: string, identityHosts: string
   const postEndpoint = optionalHttps('post_endpoint')
   const commentEndpoint = optionalHttps('comment_endpoint')
   const scopesSupported = strings('scopes_supported', raw.scopes_supported)
-  // A malformed jwks_uri only means no identity tokens; everything else still works.
+  // Informational only, so a malformed one is left out.
   const jwks = parseUrl(raw.jwks_uri)
   const jwksUri = jwks?.protocol == 'https:' && !jwks.hash ? raw.jwks_uri as string : undefined
   // Informational only, so a malformed one is left out rather than failing discovery.
@@ -218,7 +223,7 @@ export function parseConfig(json: unknown, domain: string, identityHosts: string
     ...commentEndpoint ? { commentEndpoint } : {},
     keptFeeds: raw.kept_feeds === true,
     ...jwksUri ? { jwksUri } : {},
-    identityTokens: !!jwksUri && scopesSupported.includes(IDENTITY_SCOPE),
+    identityTokens: scopesSupported.includes(IDENTITY_SCOPE),
     maxUploadBytes: maxUploadBytes as number,
     specVersion,
     ...implementation ? { implementation } : {},

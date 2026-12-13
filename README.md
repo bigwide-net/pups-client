@@ -85,9 +85,9 @@ await session.delete('notes/today.md')
 
 await session.hostMeta.addLink({ rel: 'https://app.example/rel/index', href: 'index.json' })
 // A page of the site (scope write:/pups/pages/), hidden, with a title; then the order of all pages
-await session.hostMeta.addLink({ rel: 'https://bigwide.net/ns/webpup-pages', href: '/pups/pages/imprint.md', type: 'text/markdown',
+await session.hostMeta.addLink({ rel: 'https://bigwide.net/ns/pages', href: '/pups/pages/imprint.md', type: 'text/markdown',
   titles: { default: 'Imprint' }, properties: { 'https://bigwide.net/ns/webpup-hidden': 'true' } })
-await session.hostMeta.orderLinks('https://bigwide.net/ns/webpup-pages', [/* every page link's href, from hostMeta.get() */])
+await session.hostMeta.orderLinks('https://bigwide.net/ns/pages', [/* every page link's href, from hostMeta.get() */])
 await session.logout()
 ```
 
