@@ -1,3 +1,4 @@
+import { type SharedPost, sharedPostFromItem } from './cards.js'
 import type { FeedItem } from './feed.js'
 import { accountHost, asciiHost, itemHandles, type HandleSource } from './handles.js'
 import { isPupsError, PupsError } from './errors.js'
@@ -61,7 +62,10 @@ export interface PlannedMention {
   kind: 'mention' | 'reply'
   /** The webmention's target: the domain's root URL, or the answered item. */
   target: string
-  /** The mention endpoint; set by `plan()` with `discover`, and on reports of accounts that have one. */
+  /**
+   * The mention endpoint: for a reply, the answered item's feed's `_mentions.url`, if it declares one (RFC-11 "In the
+   * feed"); otherwise set by `plan()` with `discover`, and on reports of accounts that have one.
+   */
   endpoint?: string
 }
 
@@ -96,11 +100,21 @@ export interface FoundItem {
   feedUrl: string
   /** Its title. */
   feedTitle?: string
+  /** That feed or archive, as JSON. */
+  feed?: Record<string, unknown>
   /** The RFC-4 `_submissions` that apply: the feed's, or for an RFC-7 archive, those of its feed file. */
   submissions?: Record<string, unknown>
+  /**
+   * The mention endpoint the feed declares for its items (RFC-11 "In the feed"): `_mentions.url` of the feed, or for
+   * an RFC-13 archive of its feed file, if it is an https URL other than `_submissions.url`.
+   */
+  mentionEndpoint?: string
   /** The item, if it was found. */
   item?: FeedItem
-  /** The host of the item's author (RFC-11 "Replies"): its own socialspec account, else the feed's if the feed has no `_submissions`. */
+  /**
+   * The host of the item's author (RFC-11 "Replies"): its own socialspec account, else the feed's if the feed has no
+   * `_submissions` or declares a `mentionEndpoint`.
+   */
   author?: string
   /** False if the item's author declined reply mentions, with RFC-4 `_commenting.notifyReplies: false` (RFC-11 "Opting out"). */
   notifyReplies?: boolean
@@ -155,12 +169,26 @@ function splitRef(ref: string): [string, string | undefined] {
   return [ref.slice(0, at), id]
 }
 
+/**
+ * The reply mention for the answered item `found` (RFC-11 "Replies"): to the feed's `mentionEndpoint` if it declares
+ * one, else to the author's account. Undefined if there is no one to notify, the item says `notifyReplies: false`, it
+ * is a submission (a feed with `_submissions` and no `_mentions`), or it would notify the publisher `own`.
+ */
+function replyMention(found: FoundItem | undefined, target: string, own?: string): PlannedMention | undefined {
+  const endpoint = found?.mentionEndpoint
+  if (!found?.item || !found.notifyReplies || found.submissions && !endpoint) return undefined
+  const feedHost = asciiHost(new URL(found.feedUrl).hostname)
+  const host = found.author ?? (endpoint && feedHost)
+  if (!host || own && (host == own || endpoint && feedHost == own)) return undefined
+  return { account: `@${host}`, kind: 'reply', target, ...endpoint ? { endpoint } : {} }
+}
+
 /** A field of a feed's RFC-13 `_archive`. */
 const archiveField = (doc: Record<string, unknown>, key: string): unknown => isObject(doc._archive) ? doc._archive[key] : undefined
 
 /**
- * Sends webmentions: RFC-11 mentions to the domains a post names or answers, found through their `host-meta.json`,
- * and RFC-4 submissions to the endpoint a target feed names in `_submissions`. Plain Webmention, form-encoded.
+ * Sends webmentions: RFC-11 mentions to the domains a post names or answers, found through their `host-meta.json`
+ * (replies go to the endpoint the answered item's feed declares in `_mentions`, if it does), and RFC-4 submissions to the endpoint a target feed names in `_submissions`. Plain Webmention, form-encoded.
  *
  * Use `session.mentions`, which shares the discovery cache of the session, or create one for use without a session.
  * In a browser, it can only read feeds and `host-meta.json` files that allow CORS, as RFC-4 and RFC-6 require;
@@ -273,16 +301,18 @@ export class Mentions {
   }
 
   /**
-   * Tells the author of the item `target` (a feed URL plus `#<id>`) that `source` answers it (RFC-11 "Replies").
-   * @returns undefined if the item has no author to notify (or says `notifyReplies: false`), can't be read, or its feed takes RFC-4 submissions:
-   *   then the answer is a submission, and the RFC-4 server sends the mentions.
+   * Tells the author of the item `target` (a feed URL plus `#<id>`) that `source` answers it (RFC-11 "Replies"), at
+   * the endpoint its feed declares in `_mentions`, else at the author's account's.
+   * @returns undefined if the item has no author to notify (or says `notifyReplies: false`), can't be read, or its feed
+   *   takes RFC-4 submissions and declares no `_mentions`: then the answer is a submission, and the RFC-4 server sends the mentions.
    */
   async reply(source: string, target: string, options: { signal?: AbortSignal; retry?: boolean } = {}): Promise<MentionReport | undefined> {
     const found = await this.findItem(target, options).catch(e => {
       if (isPupsError(e, 'aborted')) throw e
       return undefined
     })
-    return found?.author && found.notifyReplies && !found.submissions ? this.notify(source, found.author, { ...options, target }) : undefined
+    const planned = replyMention(found, target, this.#me ? asciiHost(new URL(this.#me).hostname) : undefined)
+    return planned && (await this.sendPlanned(source, [planned], options))[0]
   }
 
   /**
@@ -322,33 +352,36 @@ export class Mentions {
    * (RFC-4 `_commenting`; mentions by name still go out). After an edit or delete, every account
    * the old or the new version mentions. Each account once, replies first, never `me`, at most 20.
    *
-   * Empty if the post answers an item of a feed with RFC-4 `_submissions`: such a post is a submission, and the
-   * RFC-4 server sends the mentions once it republishes it (RFC-11 "Who sends").
+   * Empty if the post answers an item of a feed with RFC-4 `_submissions` and no `_mentions`: such a post is a
+   * submission, and the RFC-4 server sends the mentions once it republishes it (RFC-11 "Who sends").
    *
-   * Finding the author of an answered item reads its feed. With `discover`, it also looks up each domain's endpoint,
-   * and leaves out the domains that don't accept mentions; that tells them that a post names them, before the post
+   * Finding the author of an answered item reads its feed. A reply goes to the endpoint the feed declares in
+   * `_mentions`, if it does (RFC-11 "In the feed"); the account is then the author's, else the feed's host. Mentions
+   * by name always go to the endpoint in the domain's `host-meta.json`. With `discover`, it also looks up the
+   * endpoints that aren't known yet, and leaves out the domains that don't accept mentions; that tells them that a post names them, before the post
    * is published (RFC-11 "Privacy considerations").
    */
   async plan(post: PostChange, options: { signal?: AbortSignal; discover?: boolean } = {}): Promise<PlannedMention[]> {
     const me = post.me ?? this.#me
     const own = me ? asciiHost(new URL(me).hostname) : undefined
-    const replies = new Map<string, string>()
+    const replies = new Map<string, PlannedMention>()
     for (const target of new Set([replyTarget(post.item), replyTarget(post.previous)].filter((t): t is string => !!t?.includes('#')))) {
       const found = await this.findItem(target, options).catch(e => {
         if (isPupsError(e, 'aborted')) throw e
         return undefined
       })
-      if (found?.submissions) return []
-      if (found?.author && found.notifyReplies && found.author != own && !replies.has(found.author)) replies.set(found.author, target)
+      if (found?.submissions && !found.mentionEndpoint) return []
+      const reply = replyMention(found, target, own)
+      if (reply && !replies.has(reply.account)) replies.set(reply.account, reply)
     }
     const names = [...new Set([...post.item ? itemHandles(post.item) : [], ...post.previous ? itemHandles(post.previous) : []])]
-      .filter(host => host != own && !replies.has(host))
+      .filter(host => host != own && !replies.has(`@${host}`))
     const planned: PlannedMention[] = [
-      ...[...replies].map(([host, target]) => ({ account: `@${host}`, kind: 'reply' as const, target })),
+      ...replies.values(),
       ...names.map(host => ({ account: `@${host}`, kind: 'mention' as const, target: `https://${host}/` })),
     ].slice(0, MAX_ACCOUNTS)
     if (!options.discover) return planned
-    const endpoints = await Promise.all(planned.map(p => this.discover(p.account, options)))
+    const endpoints = await Promise.all(planned.map(p => p.endpoint ?? this.discover(p.account, options)))
     return planned.flatMap((p, i) => endpoints[i] ? [{ ...p, endpoint: endpoints[i] }] : [])
   }
 
@@ -378,7 +411,7 @@ export class Mentions {
   async findItem(ref: string, options: { signal?: AbortSignal; item?: boolean } = {}): Promise<FoundItem> {
     const [url, id] = splitRef(ref)
     const first = await this.#readFeed(url, options.signal)
-    // An RFC-13 archive takes its _submissions from its feed file (RFC-7 "Receiving comments").
+    // An RFC-13 archive takes its _submissions and _mentions from its feed file (RFC-7 "Receiving comments", RFC-11 "In the feed").
     let owner = first
     const updates = archiveField(first.doc, 'updates_url')
     if (typeof updates == 'string') {
@@ -386,8 +419,10 @@ export class Mentions {
       owner = feedUrl.host == new URL(first.url).host ? await this.#readFeed(feedUrl.href, options.signal).catch(() => ({ url: feedUrl.href, doc: {} })) : { url: feedUrl.href, doc: {} }
     }
     const submissions = isObject(owner.doc._submissions) ? owner.doc._submissions : undefined
+    const declared = isObject(owner.doc._mentions) ? owner.doc._mentions.url : undefined
+    const mentionEndpoint = isHttps(declared) && declared != submissions?.url ? declared : undefined
     const title = typeof first.doc.title == 'string' && first.doc.title ? first.doc.title : undefined
-    const result: FoundItem = { feedUrl: first.url, ...title ? { feedTitle: title } : {}, ...submissions ? { submissions } : {} }
+    const result: FoundItem = { feedUrl: first.url, feed: first.doc, ...title ? { feedTitle: title } : {}, ...submissions ? { submissions } : {}, ...mentionEndpoint ? { mentionEndpoint } : {} }
     if (options.item === false || id === undefined) return result
     const seen = new Set<string>()
     let feed: Feed | undefined = first
@@ -396,7 +431,7 @@ export class Mentions {
       const items: unknown[] = Array.isArray(feed.doc.items) ? feed.doc.items : []
       const item = items.find((i): i is FeedItem => isObject(i) && i.id == id)
       if (item) {
-        const author = accountHost(socialspec(item)) ?? (submissions ? undefined : accountHost(socialspec(owner.doc)))
+        const author = accountHost(socialspec(item)) ?? (submissions && !mentionEndpoint ? undefined : accountHost(socialspec(owner.doc)))
         return { ...result, item, ...author ? { author } : {}, notifyReplies: notifyReplies(item) }
       }
       const next: unknown = feed.doc.next_url ?? archiveField(feed.doc, 'archive_url')
@@ -409,6 +444,19 @@ export class Mentions {
       })
     }
     return result
+  }
+
+  /**
+   * The `SharedPost` of the item at `ref` (feed URL plus `#<id>`), for an RFC-17 card (`cardHtml()`), e.g. of the
+   * post the user replies to when the app has only its address: finds it with `findItem()` and maps it with
+   * `sharedPostFromItem()`, with `ref` as its item address.
+   * @throws {PupsError} `not_found` if the feed has no such item; the errors of `findItem()`.
+   */
+  async sharedPost(ref: string, options: { signal?: AbortSignal } = {}): Promise<SharedPost> {
+    const found = await this.findItem(ref, options)
+    if (!found.item) throw new PupsError('not_found', `There is no item ${ref} (RFC-4).`)
+    const { _submissions: _own, ...doc } = found.feed ?? {}
+    return sharedPostFromItem(found.item, { ...doc, ...found.submissions ? { _submissions: found.submissions } : {} }, { url: found.feedUrl, address: ref })
   }
 
   async #readFeed(url: string, signal?: AbortSignal): Promise<Feed> {

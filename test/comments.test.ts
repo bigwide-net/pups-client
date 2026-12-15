@@ -141,19 +141,13 @@ describe('comments', () => {
     expect(received).toEqual([[given.source, `${group}#a8Kd03XpQz`]])
   })
 
-  it('carry no fallback of inReplyTo: the RFC-4 server adds it, so one from the caller is removed (RFC-1)', async () => {
-    const { session, read } = await connect()
-    const own = '<p class="without-extension-source-inreplyto">In reply to <a href="https://rm.example.org/c/c1">Agreed</a></p><p>A</p>'
-    const plain = await session.comments.post({ target: `${comments}#c1`, content_html: '<p>A</p>' }, { submit: false })
-    expect(plain.item.content_html).toBe('<p>A</p>')
-    const stripped = await session.comments.post({ target: `${comments}#c1`, content_html: own }, { submit: false })
-    expect(stripped.item.content_html).toBe('<p>A</p>')
-    expect(read(stripped.path).items[0].content_html).toBe('<p>A</p>')
-
-    const edited = await session.comments.edit(stripped.source, { content_html: `${own}<p>more</p>` }, { submit: false })
-    expect(edited.item.content_html).toBe('<p>A</p><p>more</p>')
-    const again = await session.comments.edit(stripped.source, item => ({ ...item, content_html: `${own}<p>B</p>` }), { submit: false })
-    expect(again.item.content_html).toBe('<p>A</p><p>B</p>')
+  it('keep content_html as written: no "In reply to …" line is added or removed', async () => {
+    const { session } = await connect()
+    const html = '<p class="without-extension-source-inreplyto">In reply to <a href="https://rm.example.org/c/c1">Agreed</a></p><p>A</p>'
+    const posted = await session.comments.post({ target: `${comments}#c1`, content_html: html }, { submit: false })
+    expect(posted.item.content_html).toBe(html)
+    const edited = await session.comments.edit(posted.source, { content_html: '<p>B</p>' }, { submit: false })
+    expect(edited.item.content_html).toBe('<p>B</p>')
   })
 
   it('refuse sources outside the app\'s comment feeds', async () => {

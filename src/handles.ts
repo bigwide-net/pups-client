@@ -1,4 +1,4 @@
-import { stripInReplyToFallback } from './util.js'
+import { withoutElements } from './util.js'
 
 /**
  * Handles in text (bigwide.net RFC-11 "Handles"): `@` followed by a host name with at least two labels, e.g.
@@ -90,13 +90,12 @@ export interface HandleSource {
 }
 
 /**
- * The text of an item in which handles are found: the title, and the visible text of its HTML without code and
- * without the fallback of `inReplyTo` (whose title is the answered feed's, not a name the author wrote), or its plain
- * text (for a `PostInput`, its Markdown).
+ * The text of an item in which handles are found: the title, and the visible text of its HTML without code and without
+ * RFC-17 cards (they show another author's post), or its plain text (for a `PostInput`, its Markdown).
  */
 export function handleText(item: HandleSource): string {
   const text = typeof item.content_text == 'string' ? item.content_text : typeof item.markdown == 'string' ? item.markdown : undefined
-  const body = typeof item.content_html == 'string' ? visibleText(stripInReplyToFallback(item.content_html), true) : text?.replace(/\s+/g, ' ').trim() ?? ''
+  const body = typeof item.content_html == 'string' ? visibleText(withoutElements(item.content_html, 'sharing-card'), true) : text?.replace(/\s+/g, ' ').trim() ?? ''
   return `${typeof item.title == 'string' ? item.title : ''} ${body}`.trim()
 }
 

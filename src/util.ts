@@ -139,30 +139,11 @@ export function replyTarget(item: unknown): string | undefined {
   return typeof value == 'string' ? value : undefined
 }
 
-/** The class of the fallback HTML of `inReplyTo` (RFC-1 "Fallback HTML"): RFC-8's `without-extension-<name>` for `source-inreplyto`. */
-export const INREPLYTO_FALLBACK_CLASS = 'without-extension-source-inreplyto'
-
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => HTML_ESCAPES[c]!)
-const isHttpUrl = (value: unknown): value is string => ['https:', 'http:'].includes(parseUrl(value)?.protocol ?? '')
-
-/**
- * The fallback HTML of a reply (RFC-1 "Fallback HTML", RFC-8): `<p class="without-extension-source-inreplyto">In reply
- * to <a href="…">…</a></p>`, for readers that don't know `inReplyTo`. `inReplyTo` is the item's `_source.inReplyTo`,
- * as string or object. The link goes to `href`, if given (a web page of the answered post, e.g. its `url`), else to
- * the value; its text is `feedTitle`, or the URL. For an id (`isPermaLink: false`, or a value that is no http(s) URL),
- * the line names `feedTitle` without a link.
- * @returns undefined if the item answers nothing, or an id without `feedTitle`.
- */
-export function inReplyToFallback(inReplyTo: unknown, href?: string): string | undefined {
-  const value = isObject(inReplyTo) ? inReplyTo.value : inReplyTo
-  if (typeof value != 'string' || !value) return
-  const title = isObject(inReplyTo) && typeof inReplyTo.feedTitle == 'string' && inReplyTo.feedTitle.trim() ? inReplyTo.feedTitle : undefined
-  const link = isObject(inReplyTo) && inReplyTo.isPermaLink === false ? undefined : isHttpUrl(href) ? href : isHttpUrl(value) ? value : undefined
-  const p = (html: string) => `<p class="${INREPLYTO_FALLBACK_CLASS}">In reply to ${html}</p>`
-  if (link) return p(`<a href="${escapeHtml(link)}">${escapeHtml(title ?? link)}</a>`)
-  return title && p(escapeHtml(title))
-}
+/** Escapes text for HTML content and quoted attribute values. */
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => HTML_ESCAPES[c]!)
+/** Whether `value` is an absolute http(s) URL. */
+export const isHttpUrl = (value: unknown): value is string => ['https:', 'http:'].includes(parseUrl(value)?.protocol ?? '')
 
 const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 /** Start tags that end an open `p` (HTML "optional tags"). */
@@ -222,51 +203,13 @@ function elementRanges(html: string, className: string): [number, number][] {
   return ranges
 }
 
-/**
- * Removes the fallback HTML of an extension (RFC-8): every element with the class `without-extension-<extension>`,
- * with its content. A small tokenizer, so that it works without a DOM.
- */
-export function stripFallbackHtml(html: string, extension: string): string {
+/** `html` without the elements that have the class `className`, and their content. Without a DOM. */
+export function withoutElements(html: string, className: string): string {
   let out = ''
   let pos = 0
-  for (const [start, end] of elementRanges(html, `without-extension-${extension}`)) {
+  for (const [start, end] of elementRanges(html, className)) {
     out += html.slice(pos, start)
     pos = end
   }
   return out + html.slice(pos)
 }
-
-/** Removes the `inReplyTo` fallback (`without-extension-source-inreplyto` elements) from HTML. */
-export const stripInReplyToFallback = (html: string) => stripFallbackHtml(html, 'source-inreplyto')
-
-/**
- * The HTML of a reply with exactly one fresh `inReplyTo` fallback at its start (see `inReplyToFallback()`), and
- * without one if `inReplyTo` is undefined: removes any existing fallback first, so that it can be applied again
- * after every edit, and replaces fallbacks that others wrote.
- */
-export function withInReplyToFallback(html: string, inReplyTo: unknown, href?: string): string {
-  const body = stripInReplyToFallback(html)
-  const fallback = inReplyToFallback(inReplyTo, href)
-  return fallback ? fallback + body.trimStart() : body
-}
-
-/** The link of the first `inReplyTo` fallback in `html`, e.g. to keep it when the body is written again; undefined if none. */
-export function inReplyToFallbackHref(html: unknown): string | undefined {
-  const range = typeof html == 'string' ? elementRanges(html, INREPLYTO_FALLBACK_CLASS)[0] : undefined
-  if (!range) return
-  const fallback = (html as string).slice(...range)
-  for (const [token, rawTag, attributes = ''] of fallback.matchAll(new RegExp(TAG_RE.source, 'g'))) {
-    if (rawTag?.toLowerCase() != 'a' || token[1] == '/') continue
-    const href = attribute(attributes, 'href')
-    const value = href && decodeEntities(href.trim())
-    return isHttpUrl(value) ? value : undefined
-  }
-  return
-}
-
-const decodeEntities = (text: string) => text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, name: string) => {
-  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' }
-  if (name[0] != '#') return named[name.toLowerCase()] ?? entity
-  const code = name[1] == 'x' || name[1] == 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10)
-  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity
-})

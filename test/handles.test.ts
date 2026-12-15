@@ -25,9 +25,11 @@ describe('handles (RFC-11)', () => {
     expect(itemHandles({ title: 'For @t.example', content_html: '<p>and <b>@h.example</b><code>@c.example</code><img alt="@i.example"></p>', content_text: '@ignored.example' }))
       .toEqual(['t.example', 'h.example'])
     expect(itemHandles({ content_text: 'Plain @p.example' })).toEqual(['p.example'])
-    // The fallback of inReplyTo names the answered feed, not someone the author named.
-    expect(itemHandles({ content_html: '<p class="without-extension-source-inreplyto">In reply to <a href="https://f.example/1">@f.example</a></p><p>Hi @h.example</p>' }))
-      .toEqual(['h.example'])
+  })
+
+  it('skips RFC-17 cards: they show another author\'s post', () => {
+    const card = '<blockquote class="sharing-card h-cite u-repost-of" cite="https://b.example/1"><p class="p-summary">Ask @s.example</p></blockquote>'
+    expect(itemHandles({ content_html: `${card}<p>Thanks @me.example</p>` })).toEqual(['me.example'])
   })
 
   it('reads accounts', () => {

@@ -182,6 +182,105 @@ describe('notifyAll', () => {
   })
 })
 
+describe('the mention endpoint of a feed (RFC-11 "In the feed")', () => {
+  const source = `${origin}/files/feed/feed.000000.json#p1`
+  const RFC11 = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md'
+  const declare = (url: string) => ({ _mentions: { about: RFC11, url } })
+  const reply = (to: string, content_text = 'Re') => ({ id: 'p1', content_text, ...by('@tim.example.com', { inReplyTo: to }) }) as FeedItem
+  const hostMetas = (web: ReturnType<typeof createWeb>) => web.requests.filter(r => r.url.endsWith('host-meta.json')).map(r => new URL(r.url).host)
+
+  it('sends a reply to the feed’s endpoint, without the author’s account or host-meta.json', async () => {
+    const web = createWeb()
+    const endpoint = 'https://inbox.example/bob'
+    web.routes.set(endpoint, () => new Response(null, { status: 202 }))
+    web.feed('https://bob.example/feed.json', [{ id: 'b1', content_text: 'Hi' }], declare(endpoint))
+    const m = quick(web)
+    expect(await m.findItem('https://bob.example/feed.json#b1')).toMatchObject({ mentionEndpoint: endpoint })
+    const reports = await m.notifyAll({ source, item: reply('https://bob.example/feed.json#b1') })
+    expect(reports).toEqual([{ account: '@bob.example', kind: 'reply', target: 'https://bob.example/feed.json#b1', endpoint, status: 'accepted', httpStatus: 202 }])
+    expect(await m.reply(source, 'https://bob.example/feed.json#b1')).toMatchObject({ endpoint, status: 'accepted' })
+    expect(web.received(endpoint)).toEqual([[source, 'https://bob.example/feed.json#b1'], [source, 'https://bob.example/feed.json#b1']])
+    expect(hostMetas(web)).toEqual([])
+  })
+
+  it('uses the author’s account, keeps one mention per account, and keeps the endpoint with discover', async () => {
+    const web = createWeb()
+    const endpoint = 'https://inbox.example/bob'
+    const hostMeta = web.receiver('bob.example')
+    web.feed('https://blog.example/feed.json', [{ id: 'b1', content_text: 'Hi', ...by('@bob.example') }], declare(endpoint))
+    const m = quick(web)
+    const post = reply('https://blog.example/feed.json#b1', 'Right, @bob.example')
+    const expected = [{ account: '@bob.example', kind: 'reply', target: 'https://blog.example/feed.json#b1', endpoint }]
+    expect(await m.plan({ item: post })).toEqual(expected)
+    expect(await m.plan({ item: post }, { discover: true })).toEqual(expected)
+    expect(hostMetas(web)).toEqual([])
+    expect(web.received(hostMeta)).toEqual([])
+  })
+
+  it('applies also to a feed that takes RFC-4 submissions, e.g. a blog with comments', async () => {
+    const web = createWeb()
+    const endpoint = 'https://bob.example/pups/mention'
+    web.routes.set(endpoint, () => new Response(null, { status: 202 }))
+    web.feed('https://bob.example/feed.json', [{ id: 'b1', content_text: 'Hi' }], {
+      ...declare(endpoint), _source: { accounts: { socialspec: '@bob.example' } }, _submissions: { url: 'https://bob.example/pups/comments', republish: 'no' },
+    })
+    const m = quick(web)
+    expect(await m.findItem('https://bob.example/feed.json#b1')).toMatchObject({ author: 'bob.example', mentionEndpoint: endpoint })
+    expect((await m.notifyAll({ source, item: reply('https://bob.example/feed.json#b1') })).map(r => [r.account, r.endpoint, r.status]))
+      .toEqual([['@bob.example', endpoint, 'accepted']])
+    expect(await m.reply(source, 'https://bob.example/feed.json#b1')).toMatchObject({ endpoint, status: 'accepted' })
+    expect(web.received(endpoint)).toHaveLength(2)
+  })
+
+  it('takes the endpoint of an item in an RFC-13 archive from its feed file', async () => {
+    const web = createWeb()
+    const endpoint = 'https://bob.example/pups/mention'
+    web.routes.set(endpoint, () => new Response(null, { status: 202 }))
+    web.feed('https://bob.example/feed.json', [], declare(endpoint))
+    web.feed('https://bob.example/feed/feed.000000.json', [{ id: 'b1', content_text: 'Old' }], { _archive: { updates_url: 'https://bob.example/feed.json' }, ...declare('https://stale.example/m') })
+    const target = 'https://bob.example/feed/feed.000000.json#b1'
+    expect((await quick(web).notifyAll({ source, item: reply(target) })).map(r => [r.account, r.target, r.endpoint, r.status]))
+      .toEqual([['@bob.example', target, endpoint, 'accepted']])
+    expect(web.received(endpoint)).toEqual([[source, target]])
+  })
+
+  it('ignores an endpoint that isn’t https, or is the feed’s _submissions.url', async () => {
+    const web = createWeb()
+    const bob = web.receiver('bob.example')
+    web.routes.set('http://bob.example/m', () => new Response(null, { status: 202 }))
+    web.feed('https://bob.example/feed.json', [{ id: 'b1', content_text: 'Hi', ...by('@bob.example') }], declare('http://bob.example/m'))
+    web.feed('https://bob.example/relative.json', [{ id: 'b1', content_text: 'Hi', ...by('@bob.example') }], declare('/m'))
+    web.feed('https://rm.example/posts.json', [{ id: 'g1', content_text: 'Hi', ...by('@bob.example') }], {
+      ...declare('https://rm.example/m'), _submissions: { url: 'https://rm.example/m', republish: 'full' },
+    })
+    const m = quick(web)
+    expect((await m.findItem('https://bob.example/feed.json#b1')).mentionEndpoint).toBeUndefined()
+    // The old behaviour: the author's account and host-meta.json, and nothing for a feed with submissions.
+    for (const target of ['https://bob.example/feed.json#b1', 'https://bob.example/relative.json#b1'])
+      expect((await m.notifyAll({ source, item: reply(target) })).map(r => [r.endpoint, r.status])).toEqual([[bob, 'accepted']])
+    expect(await m.notifyAll({ source, item: reply('https://rm.example/posts.json#g1') })).toEqual([])
+    expect(await m.reply(source, 'https://rm.example/posts.json#g1')).toBeUndefined()
+    expect(web.received('http://bob.example/m')).toEqual([])
+    expect(web.received('https://rm.example/m')).toEqual([])
+  })
+
+  it('respects notifyReplies false, and never notifies the publisher', async () => {
+    const web = createWeb()
+    const endpoint = 'https://inbox.example/m'
+    web.routes.set(endpoint, () => new Response(null, { status: 202 }))
+    web.feed('https://bob.example/feed.json', [{ id: 'b1', content_text: 'Hi', _commenting: { notifyReplies: false } }], declare(endpoint))
+    web.feed('https://tim.example.com/feed.json', [{ id: 't1', content_text: 'Mine' }], declare(endpoint))
+    web.feed('https://blog.example/feed.json', [{ id: 'x1', content_text: 'By me', ...by('@tim.example.com') }], declare(endpoint))
+    const m = new Mentions({ fetch: web.fetch, retryDelays: [], me: `${origin}/` })
+    for (const target of ['https://bob.example/feed.json#b1', 'https://tim.example.com/feed.json#t1', 'https://blog.example/feed.json#x1']) {
+      expect(await m.plan({ item: reply(target) })).toEqual([])
+      expect(await m.notifyAll({ source, item: reply(target) })).toEqual([])
+      expect(await m.reply(source, target)).toBeUndefined()
+    }
+    expect(web.received(endpoint)).toEqual([])
+  })
+})
+
 describe('RFC-4 submissions', () => {
   it('submits to the endpoint in _submissions, and reads the status page', async () => {
     const web = createWeb()

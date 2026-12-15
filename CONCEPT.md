@@ -458,7 +458,7 @@ interface PupsFeed {
 - **Editing and deleting.** `editPost()` reads the post from the archives, from `_archive.archive_url` along `next_url`, applies the changes and sends the whole item with its index; the server replaces it in its archive and in the feed file, and sets `date_modified`. `deletePost()` sends `{ id, _pups: { delete: true } }`; the server answers with the deleted item and fills the feed file up again. `deletePost(id, { deleteMedia: true })` then reads all archives to find media no other post references.
 - **Archive fields** ([RFC-13](https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md)). Archive links, numbers and indexes are in `_archive`, written by the server; `_pups` holds only the marker.
 - **Ids** are 16 random URL-safe characters unless given; `date_published` defaults to now; `markdown` goes into `_source.markdown` (RFC-1), with `content_text` as the fallback JSON Feed requires.
-- **Replies** (RFC-1 "Fallback HTML", RFC-8). `addPost()` and `editPost()` give the `content_html` of an item with `_source.inReplyTo` the "In reply to …" fallback, `<p class="without-extension-source-inreplyto">In reply to <a href="value">feedTitle or URL</a></p>`, as its first element: they remove every existing `without-extension-source-inreplyto` element first (also one the app wrote, with other words), and add a fresh one while the item replies, so the write is idempotent and an item never has two. An id (`isPermaLink: false`) gets the title without a link, or nothing without `feedTitle`. `content_text` and `_source.markdown` never get one; the library renders no Markdown. A small tokenizer finds the elements, as for handles, so it works without a DOM; the helpers (`inReplyToFallback`, `withInReplyToFallback`, `stripInReplyToFallback`, `stripFallbackHtml`, `inReplyToFallbackHref`) are exported.
+- **Replies** (RFC-17). A reply in the owner's feed is a share with comment: `_source.inReplyTo` is the item address of the answered post, and `content_html` starts with a share card of it (`cardHtml()`, see [Cards](#cards)), followed by the owner's text. The library stores `content_html` as the app passes it: it adds no "In reply to …" line, and removes none.
 
 ### `Mentions`
 
@@ -476,11 +476,12 @@ class Mentions {
   submit(source: string, target: string, options?: { endpoint?: string }): Promise<Submission>
   submissionStatus(statusUrl: string): Promise<SubmissionStatus>
   findItem(ref: string): Promise<FoundItem>                                  // feed URL + '#id', through the archives
+  sharedPost(ref: string): Promise<SharedPost>                               // findItem() + sharedPostFromItem(), for a card
   waitForItem(feedUrl: string, id: string, ready: (item?: FeedItem) => boolean): Promise<boolean>
 }
 ```
 
-- **Handles** (RFC-11 "Handles") are found in the title and the visible text of `content_html` (without `code`, `pre`, attribute values, hidden elements and the `inReplyTo` fallback, whose text is the answered feed's title), else in `content_text`. A small tokenizer reads the HTML, so it works without a DOM. A `/` directly between handles separates them (`@a.example/@b.example`); pups-php's receiver uses the same rules.
+- **Handles** (RFC-11 "Handles") are found in the title and the visible text of `content_html` (without `code`, `pre`, attribute values, and hidden elements), else in `content_text`. A small tokenizer reads the HTML, so it works without a DOM. A `/` directly between handles separates them (`@a.example/@b.example`); pups-php's receiver uses the same rules.
 - **Asking first.** `plan()` returns the accounts without sending anything (it reads only the feeds of answered items; with `discover`, also the `host-meta.json` of each domain, and drops those without an endpoint). The app shows them, and passes the confirmed list as the write's `mentions` option, `false` to post without mentions; `sendPlanned()` sends exactly that list once the post is visible.
 - **`plan()`** first reads the items the post and its previous version answer: if one is in a feed with `_submissions` (for an RFC-7 archive, those of its feed file), the post is an RFC-4 submission and nothing is sent. Otherwise the item's socialspec account (or the feed's, if the feed has no `_submissions`) gets a reply mention with the item as target, unless the item says `_commenting.notifyReplies: false` (RFC-4, RFC-11 "Opting out"), and every other named host a mention with its root URL as target. Never `me`, each host once, at most 20.
 - **Sending**: `POST` with `source` and `target`, form-encoded, without credentials. `2xx` is `accepted`, other `4xx` `rejected` (with `message` and `code` from a JSON body), network errors, `5xx` and `429` `failed` after the `retryDelays` (10 s, 1 min, 5 min; a longer `Retry-After` up to 10 minutes). A browser can't read the answer of an endpoint without CORS headers: the request is sent again in `no-cors` mode, which a simple request allows, and reported as `unknown`.
@@ -504,9 +505,34 @@ commentFeedPath(target, date): Promise<string>   // 'b7b/8ec59ab09c61ab7b.json'
 ```
 
 - **The file** of a comment is `/appdata/<client-host>/comments/<hash3>/<hash>.json`, the layout RFC-7 recommends: `<hash>` is the first 16 hex characters of the SHA-256 of `<target host> <yyyymmddhh>`, the hour of `date_published` in UTC, and `<hash3>` its last three characters, which spread the files over at most 4,096 directories. Every device finds a comment's file from its target and date. A new file gets `title` "Comments by <host>", `home_page_url`, `feed_url` and the owner's socialspec account, so that targets with `requireSocialSpec` accept it; it has no `_pups` marker and isn't registered.
-- **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, removes an `inReplyTo` fallback from `content_html` as `post()` does, `delete()` removes it, and keeps the file when it is empty: RFC-4 servers delete a comment only when its feed is readable and no longer has it, or answers 410, never on a 404.
-- **What it answers**: `_source.inReplyTo` in RFC-1's object form, `{ value: target, feedUrl, feedTitle }`. Comments carry no "In reply to …" fallback (RFC-1 "Fallback HTML"): the RFC-4 server adds it when it republishes the comment, after normalizing the content, so it doesn't count against limits such as RFC-5's `maxLength` (RFC-4 "What is republished"). `post()` and `edit()` remove one that the app passed in `content_html`. Posts of the regular feed keep theirs, also when submitted with `feed.submit()`; the server removes it there.
+- **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, `delete()` removes it, and keeps the file when it is empty: RFC-4 servers delete a comment only when its feed is readable and no longer has it, or answers 410, never on a 404.
+- **What it answers**: `_source.inReplyTo` in RFC-1's object form, `{ value: target, feedUrl, feedTitle }`.
 - **Submitting**: after each write, unless `submit: false`, the library waits until the public file shows the change, then sends the webmention with `source` = file URL + `#<id>` to the target's `_submissions.url`. It sends no RFC-11 mentions for comments.
+
+### Cards
+
+[RFC-17](https://github.com/bigwide-net/RFCs/blob/main/RFC-17-Sharing-and-Linking.md) cards describe another post in a post body: a share, a quote or a link. The library writes their HTML from data the app has; it doesn't fetch pages, and doesn't copy images.
+
+```ts
+interface SharedPost {
+  url: string                    // the web page; for an item without one, its item address
+  itemAddress?: string           // feed URL + '#' + percent-encoded id
+  feedUrl?: string               // the feed, to subscribe to
+  title?: string; summary?: string; siteName?: string; siteUrl?: string
+  author?: { name?: string; url?: string; socialspec?: string }
+  published?: string             // RFC 3339
+  image?: { url: string; width?: number; height?: number }
+}
+cardHtml(post: SharedPost, options?: { kind?: 'share' | 'quote' | 'link'; quote?: string; lang?: string }): string
+sharedPostFromItem(item: FeedItem, feed: Record<string, unknown>, options?: { url?: string; address?: string }): SharedPost
+itemAddress(feedUrl: string, id: string): string
+```
+
+- **`cardHtml()`** writes the patterns of RFC-17 "The patterns" exactly, as one line: a `blockquote` with `sharing-card h-cite` and `u-repost-of` (share, the default) or `u-quotation-of` (quote), and `cite` = `url`. A share and a link have the image, the source line (site · author · date), the title in `strong` and the summary; a quote has the passage (`options.quote`, HTML, inserted as it is) in `div.e-content`, then a line with the thumbnail, `—`, the title, and after a comma the site, author and date. Optional fields are left out with their separators, and without image there is no `img`. Site and author are `a` elements if their URLs are known (the author with `h-card`), else `span`; `data-feed-href` goes on the title's `u-url` (the item address) and the site's `a` (the feed) only if they are https URLs; `data-socialspec` only for a valid account. Without a title, the `u-url` link shows the URL and has no `p-name`. All text and attributes are escaped. The image keeps its size in a share, and is scaled to at most 240 pixels wide in a link and 120 in a quote, keeping the aspect ratio; without a known size, links and quotes get only `width`. The date's text is the day of the timestamp in its own offset, in `Intl`'s medium style for `lang` (default `en`: "Dec 9, 2026"). It throws `invalid_request` for a `url` that is no http(s) URL and a quote without `quote`.
+- **`sharedPostFromItem()`** follows RFC-17 "Where the data comes from" for JSON Feed: title from `title`; summary from `summary`, else the visible text of `content_html` without the cards in it (a share's card is not its text), else `content_text`, shortened to about 300 characters at a word boundary with "…"; image from `image` or `banner_image`; date from `date_published`, else `date_modified`; author from the item's first author, else the feed's (`authors`, or 1.0's `author`); socialspec from the item's `_source.accounts`, else the feed's if it has no `_submissions`; site from the feed's `title` and `home_page_url`. The item address is `options.address`, else `feed_url` (an RFC-13 archive's own URL, the preferred form), else the fetched `options.url`, + `#` + the id; `feedUrl` is an archive's `updates_url`, else the same feed URL. Relative URLs are made absolute against the item's page or the feed. `url` is the item's `url`, else the item address.
+- **`itemAddress()`** encodes the id as RFC-17 says: everything except the unreserved characters and `/?:@!$&'()*+,;=` as `%XX` of its UTF-8 bytes, also `%`. (Feeds' own addresses, `PostResult.url` and comment sources, use `encodeURIComponent`; readers decode both the same way.)
+- **`Mentions.sharedPost(ref)`** is for apps that have only the address: it reads the item with `findItem()` (also through the archives; `FoundItem.feed` is the feed document it read first) and maps it, with `ref` as item address and the `_submissions` of the feed file.
+- **Markdown.** A post with a card has no `_source.markdown` (RFC-17 "In RSS and Atom"): readers prefer Markdown, which can't carry a card. The library writes `_source.markdown` only when the app passes `markdown`; an app that writes a card passes `content_html` and a `content_text` with the card as a line with title and URL instead.
 
 ### Errors
 
@@ -751,6 +777,19 @@ const { source, submission } = await session.comments.post({ target, content_htm
 ```
 
 Comments go into comment feeds in the app's directory, one per target site and hour (RFC-7 "Comment feeds"), never into the owner's main feed. The documentation for this example also covers the RFC's warnings: `public_base` must be on the host of `me` for `requireSocialSpec`, and caching on `public_base` can make the submission fail.
+
+### A reply (RFC-17)
+
+```ts
+const shared = await session.mentions.sharedPost(address)        // or sharedPostFromItem(item, feedDoc, { url }) if the app has the item
+await session.feed(undefined, { mentions: true }).addPost({
+  content_html: cardHtml(shared) + `<p>${escape(comment)}</p>`,
+  content_text: `Shared: ${shared.title ?? shared.url} ${shared.url}\n\n${comment}`,
+  _source: { inReplyTo: { value: address, feedUrl: shared.feedUrl, feedTitle: shared.siteName } },
+})
+```
+
+A reply is a share with comment: the card names the answered post for every reader, and `inReplyTo` makes it a reply for readers and RFC-11 receivers. No `markdown`, no "In reply to …" line.
 
 ### SocialSpec profile
 
