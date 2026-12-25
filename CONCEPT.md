@@ -230,6 +230,7 @@ interface PupsServer {
   wellKnownPaths: WellKnownPath[]  // { path, url?, rels, properties }
   hostMetaEndpoint?: string
   postEndpoint?: string
+  setupRequired: boolean   // setup_required: no owner yet; the login page sets up the server first
   jwksUri?: string                 // where the server publishes the keys of its identity tokens (RFC-10)
   identityTokens: boolean          // jwks_uri present and 'identity-tokens' in scopes_supported
   maxUploadBytes: number
@@ -584,7 +585,7 @@ Upload error codes are the RFC's `error` values, so apps can switch on them dire
 
 1. Discover (unless a `PupsServer` is passed), validate scopes, expand `'appdata'`.
 2. Create a `code_verifier` of 64 characters from 48 random bytes (`crypto.getRandomValues`), `code_challenge = BASE64URL(SHA-256(verifier))` and a `state` of 32 random bytes, prefixed `r.` (see the popup flow for why).
-3. Save the pending request in `sessionStorage` under `pups-client:pending:<state>`: verifier, server snapshot, requested scopes, `appState`, `persist`, creation time. `sessionStorage` is per tab and survives the redirect. Pending requests older than 10 minutes are discarded.
+3. Save the pending request in `sessionStorage` under `pups-client:pending:<state>`: verifier, server snapshot, requested scopes, `appState`, `persist`, creation time. `sessionStorage` is per tab and survives the redirect. Pending requests older than 10 minutes are discarded (an hour if the server had `setup_required`).
 4. `location.assign(authorizationUrl)`.
 
 ### Authorization by popup
@@ -593,7 +594,7 @@ Popups are blocked unless they open synchronously during a user gesture, but dis
 
 The verifier stays in the opener's memory. `state` is prefixed `p.`. When the popup returns to the redirect URI, the page there calls `init()` or `handleRedirect()` like in the redirect flow; seeing the `p.` prefix, the library posts `{ state, code, iss, error }` on a `BroadcastChannel` named after the `clientId` and closes the window. The opener takes the message whose `state` matches and redeems the code.
 
-A `BroadcastChannel` is used instead of `window.opener.postMessage`, because the PUPS consent page may send `Cross-Origin-Opener-Policy`, which cuts the link between popup and opener. For the same reason the library does not poll `popup.closed`: it can report `true` while the popup is still open. The flow ends with the response, after `timeoutMs` (default 5 minutes, `popup_timeout`), or when the `signal` aborts.
+A `BroadcastChannel` is used instead of `window.opener.postMessage`, because the PUPS consent page may send `Cross-Origin-Opener-Policy`, which cuts the link between popup and opener. For the same reason the library does not poll `popup.closed`: it can report `true` while the popup is still open. The flow ends with the response, after `timeoutMs` (default 5 minutes, 30 if the server has `setup_required`; `popup_timeout`), or when the `signal` aborts.
 
 ### Callback and code exchange
 
@@ -703,7 +704,7 @@ interface SessionRecord {
 
 The server configuration is pinned at login, so a later change to `host-meta.json` can't silently redirect tokens to another issuer. `session.refreshServer()` rediscovers on demand and accepts the result only if the issuer is unchanged; a different issuer means the user has to connect again.
 
-During an authorization, the pending request (verifier, state, server snapshot) lives in `sessionStorage` for at most 10 minutes. It holds no token.
+During an authorization, the pending request (verifier, state, server snapshot) lives in `sessionStorage` for at most 10 minutes (an hour if the login sets up the server). It holds no token.
 
 ### `IndexedDbTokenStore` (default)
 

@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { PupsClient } from '../client.js'
+import { loginTimeoutMs, PupsClient } from '../client.js'
+import type { PupsServer } from '../discovery.js'
 import { PupsError } from '../errors.js'
 import type { Scope } from '../scopes.js'
 import type { PupsSession } from '../session.js'
@@ -19,7 +20,7 @@ export interface LoopbackLoginOptions {
   /** Opens the authorization URL. Default: the system browser. */
   openBrowser?: (url: string) => Promise<void> | void
   /** Called with the URL before opening it, e.g. to print it. */
-  onUrl?: (url: string) => void
+  onUrl?: (url: string, server: PupsServer) => void
   timeoutMs?: number
   fetch?: typeof fetch
 }
@@ -49,8 +50,9 @@ export async function loopbackLogin(options: LoopbackLoginOptions): Promise<Pups
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const pending = await client.createAuthorization(options.domain, { scopes: options.scopes })
+    const timeoutMs = options.timeoutMs ?? loginTimeoutMs(pending.server)
     const session = new Promise<PupsSession>((resolve, reject) => {
-      timer = setTimeout(() => reject(new PupsError('authorization_failed', 'The login was not completed within 5 minutes.')), options.timeoutMs ?? 5 * 60_000)
+      timer = setTimeout(() => reject(new PupsError('authorization_failed', `The login was not completed within ${timeoutMs / 60_000} minutes.`)), timeoutMs)
       onCallback = (request, response) => {
         const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
         // Ignore everything that isn't our redirect, e.g. a browser asking for /favicon.ico.
@@ -67,7 +69,7 @@ export async function loopbackLogin(options: LoopbackLoginOptions): Promise<Pups
         )
       }
     })
-    options.onUrl?.(pending.url)
+    options.onUrl?.(pending.url, pending.server)
     await (options.openBrowser ?? openInBrowser)(pending.url)
     return await session
   } finally {

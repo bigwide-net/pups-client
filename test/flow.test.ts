@@ -105,6 +105,38 @@ describe('authorization', () => {
       expect((await discover(broken)).implementation).toBeUndefined()
   })
 
+  it('signs in to a server without owner, which the login sets up, and reads its configuration again', async () => {
+    const mock = createMockServer({ setupRequired: true })
+    const client = newClient(mock)
+    const pending = await client.createAuthorization('tim.example.com')
+    expect(pending.server.setupRequired).toBe(true)
+    const callback = mock.authorize(pending.url)
+    // The setup found out that the host needs the POST fallback. It may take longer than another login.
+    Object.assign(mock.state.config, { post_endpoint: 'https://tim.example.com/pups/post' })
+    pending.createdAt -= 30 * 60_000
+    const { session } = await client.completeAuthorization(callback, pending)
+    expect(session!.server).toMatchObject({ setupRequired: false, postEndpoint: 'https://tim.example.com/pups/post' })
+  })
+
+  it('keeps the known configuration, without the flag, if it can\'t be read after the setup', async () => {
+    const mock = createMockServer({ setupRequired: true })
+    const client = newClient(mock)
+    const pending = await client.createAuthorization('tim.example.com')
+    const callback = mock.authorize(pending.url)
+    mock.state.config.spec_version = '99'
+    const { session } = await client.completeAuthorization(callback, pending)
+    expect(session!.server.setupRequired).toBe(false)
+    expect(session!.server.raw).not.toHaveProperty('setup_required')
+  })
+
+  it('gives other logins 10 minutes', async () => {
+    const mock = createMockServer()
+    const client = newClient(mock)
+    const pending = await client.createAuthorization('tim.example.com')
+    pending.createdAt -= 11 * 60_000
+    await expect(client.completeAuthorization(mock.authorize(pending.url), pending)).rejects.toThrow('longer than 10 minutes')
+  })
+
   it('reports a missing PUPS server', async () => {
     const mock = createMockServer()
     expect(await errorCode(newClient(mock).discover('nobody.example'))).toBe('network')

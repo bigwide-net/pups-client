@@ -187,9 +187,12 @@ async function run(argv: string[]): Promise<number> {
         domain: args[0]!,
         scopes,
         store,
-        onUrl: url => info(opts['no-browser']
-          ? `Open this URL in a browser to sign in:\n\n  ${url}\n`
-          : `Opening the browser to sign in. If it doesn't open, visit:\n\n  ${url}\n`),
+        onUrl: (url, server) => {
+          if (server.setupRequired) info(`${new URL(server.domain).host} is not set up yet. The page asks for its setup secret first.`)
+          info(opts['no-browser']
+            ? `Open this URL in a browser to sign in:\n\n  ${url}\n`
+            : `Opening the browser to sign in. If it doesn't open, visit:\n\n  ${url}\n`)
+        },
         openBrowser: opts['no-browser'] ? () => {} : openInBrowser,
       })
       out(`Signed in as ${session.me}`)

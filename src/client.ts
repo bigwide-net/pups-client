@@ -34,7 +34,7 @@ export interface LoginOptions {
 }
 
 export interface PopupLoginOptions extends LoginOptions {
-  /** How long to wait for the owner. Default: 5 minutes. */
+  /** How long to wait for the owner. Default: 5 minutes, or 30 if the server must be set up first (`server.setupRequired`). */
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -86,7 +86,11 @@ export interface ClientMetadataReport {
 
 const pendingPrefix = 'pups-client:pending:'
 const pendingMaxAgeMs = 10 * 60 * 1000
-const defaultPopupTimeoutMs = 5 * 60 * 1000
+/** The owner may have to look for the setup secret, and register a passkey. */
+const setupPendingMaxAgeMs = 60 * 60 * 1000
+const maxAge = (pending: PendingAuthorization) => pending.server.setupRequired ? setupPendingMaxAgeMs : pendingMaxAgeMs
+/** How long a login may take by default. */
+export const loginTimeoutMs = (server: PupsServer) => (server.setupRequired ? 30 : 5) * 60 * 1000
 
 /**
  * The entry point of pups-client. Create one per app and reuse it.
@@ -151,7 +155,7 @@ export class PupsClient {
       if (options.signal?.aborted) throw abortError()
       const pending = await this.#createAuthorization(domain, options, 'p', options.signal)
       state = pending.state
-      const params = this.#waitForPopup(pending.state, options)
+      const params = this.#waitForPopup(pending.state, options.timeoutMs ?? loginTimeoutMs(pending.server), options.signal)
       popup.location.href = pending.url
       return (await this.#complete(await params, pending, true)).session!
     } catch (e) {
@@ -285,26 +289,38 @@ export class PupsClient {
     }
   }
 
-  #waitForPopup(state: string, options: PopupLoginOptions): Promise<CallbackParams> {
+  #waitForPopup(state: string, timeoutMs: number, signal?: AbortSignal): Promise<CallbackParams> {
     return new Promise((resolve, reject) => {
       const finish = (settle: () => void) => {
         clearTimeout(timer)
-        options.signal?.removeEventListener('abort', onAbort)
+        signal?.removeEventListener('abort', onAbort)
         this.#popupWaiters.delete(state)
         settle()
       }
-      const timer = setTimeout(() => finish(() => reject(new PupsError('popup_timeout', 'The login was not completed in time.'))), options.timeoutMs ?? defaultPopupTimeoutMs)
+      const timer = setTimeout(() => finish(() => reject(new PupsError('popup_timeout', 'The login was not completed in time.'))), timeoutMs)
       const onAbort = () => finish(() => reject(abortError()))
-      options.signal?.addEventListener('abort', onAbort, { once: true })
+      signal?.addEventListener('abort', onAbort, { once: true })
       this.#popupWaiters.set(state, params => finish(() => resolve(params)))
     })
+  }
+
+  /** The configuration after the login has set up the server, which may only know then whether it needs `post_endpoint`. */
+  async #afterSetup(server: PupsServer): Promise<PupsServer> {
+    try {
+      const fresh = await this.discover(server.domain)
+      if (fresh.issuer == server.issuer) return fresh
+    } catch {
+      // The login has worked; the app can still call refreshServer().
+    }
+    const { setup_required: _, ...raw } = server.raw
+    return { ...server, setupRequired: false, raw }
   }
 
   /** Checks the authorization response, redeems the code, verifies `me`, stores and returns the session. */
   async #complete(params: CallbackParams, pending: PendingAuthorization, redeem: boolean): Promise<RedirectResult> {
     const { server } = pending
-    if (Date.now() - pending.createdAt > pendingMaxAgeMs)
-      throw new PupsError('authorization_failed', 'The login took longer than 10 minutes. Start it again.')
+    if (Date.now() - pending.createdAt > maxAge(pending))
+      throw new PupsError('authorization_failed', `The login took longer than ${maxAge(pending) / 60_000} minutes. Start it again.`)
     if (params.error) {
       const description = params.errorDescription ? `: ${params.errorDescription}` : ''
       if (params.error == 'access_denied') throw new PupsError('access_denied', `The owner of ${new URL(server.domain).host} denied the request${description}.`, { serverMessage: params.errorDescription })
@@ -350,7 +366,7 @@ export class PupsClient {
     const record: SessionRecord = {
       clientId: this.clientId,
       me,
-      server,
+      server: server.setupRequired ? await this.#afterSetup(server) : server,
       scopes,
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: accessTokenExpiry(now, tokens.expiresIn),
@@ -487,7 +503,8 @@ function removeOldPending() {
     const key = sessionStorage.key(i)
     if (!key?.startsWith(pendingPrefix)) continue
     try {
-      if (Date.now() - JSON.parse(sessionStorage.getItem(key)!).createdAt <= pendingMaxAgeMs) continue
+      const pending: PendingAuthorization = JSON.parse(sessionStorage.getItem(key)!)
+      if (Date.now() - pending.createdAt <= maxAge(pending)) continue
     } catch {
       // Unreadable: remove.
     }

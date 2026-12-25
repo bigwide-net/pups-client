@@ -213,6 +213,18 @@ await feed.addPost({
 - **`sharedPostFromItem(item, feed, { url })`** fills it from a JSON Feed item, as RFC-17 "Where the data comes from" says; `itemAddress(feedUrl, id)` percent-encodes the id as RFC-17 requires. `session.mentions.sharedPost(address)` reads the item first.
 - **No Markdown.** A post with a card has no `markdown` (`_source.markdown`): readers prefer Markdown, and it can't carry a card. Pass `content_html`, and `content_text` with the card as a line with title and URL.
 
+### Servers without owner
+
+Someone who has just installed a PUPS server can sign in right away: the login page first sets up the server, then shows the consent screen. `server.setupRequired` tells you, so that you can prepare the user:
+
+```ts
+const server = await pups.discover(domain)
+if (server.setupRequired) hint.textContent = 'Your server is not set up yet. Have the setup secret from its installation ready.'
+loginButton.onclick = async () => session = await pups.loginWithPopup(server)
+```
+
+Such a login may take 30 minutes instead of 5, and `session.server` has the configuration as it is after the setup. Never ask for the setup secret in your app: it belongs only on the server's page.
+
 ### Identity tokens
 
 An app can act as the owner's domain on other servers, e.g. vote in a poll or moderate a group there, with [RFC-10](https://github.com/bigwide-net/RFCs/blob/main/RFC-10-Identity-Tokens.md) identity tokens: short-lived tokens, signed by the PUPS server, that prove to one other server that `@tim.example.com` acts through this app. The PUPS access token never leaves the PUPS server.

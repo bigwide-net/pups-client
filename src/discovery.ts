@@ -75,6 +75,11 @@ export interface PupsServer {
    * before asking for the scope `identity-tokens`.
    */
   identityTokens: boolean
+  /**
+   * Whether the server has no owner yet (`setup_required`). A login still works: its page first sets up the server,
+   * then goes on with the consent screen. Tell the user, who needs the setup secret they chose when they installed it.
+   */
+  setupRequired: boolean
   maxUploadBytes: number
   specVersion: string
   /**
@@ -224,6 +229,7 @@ export function parseConfig(json: unknown, domain: string, identityHosts: string
     keptFeeds: raw.kept_feeds === true,
     ...jwksUri ? { jwksUri } : {},
     identityTokens: scopesSupported.includes(IDENTITY_SCOPE),
+    setupRequired: raw.setup_required === true,
     maxUploadBytes: maxUploadBytes as number,
     specVersion,
     ...implementation ? { implementation } : {},

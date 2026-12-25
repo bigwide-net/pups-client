@@ -34,6 +34,8 @@ export interface MockOptions {
   identityTokensPerMinute?: number
   /** The lifetime of read tokens in seconds (`expires_in`). Default 86400. */
   readTokenLifetime?: number
+  /** Whether the server has no owner yet (`setup_required`); `authorize()` sets it up. Default false. */
+  setupRequired?: boolean
 }
 
 /** An identity token the mock issued, with its claims. */
@@ -82,6 +84,7 @@ export function createMockServer(options: MockOptions = {}) {
     ...options.postFallback ? { post_endpoint: `${origin}/pups/post` } : {},
     ...options.commentEndpoint ? { comment_endpoint: `${origin}/pups/comments` } : {},
     ...options.keptFeeds ?? true ? { kept_feeds: true } : {},
+    ...options.setupRequired ? { setup_required: true } as { setup_required?: boolean } : {},
     max_upload_bytes: options.maxUploadBytes ?? 1000,
     spec_version: '0.1',
     ...options.implementation === null ? {} : { implementation: options.implementation ?? { name: 'mock', version: '1.0' } },
@@ -410,6 +413,7 @@ export function createMockServer(options: MockOptions = {}) {
    * `grant` narrows the scopes, `deny` denies, `iss` overrides the issuer in the response.
    */
   function authorize(authUrl: string, consent: { grant?: string[]; deny?: boolean; iss?: string } = {}): string {
+    delete config.setup_required
     const params = new URL(authUrl).searchParams
     const redirect = new URL(params.get('redirect_uri')!)
     redirect.searchParams.set('state', params.get('state')!)
