@@ -1,9 +1,10 @@
 import { isPupsError, PupsError } from './errors.js'
 import type { FeedAttachment, FeedAuthor, FeedDocument, FeedItem } from './feed.js'
-import type { Submission } from './mentions.js'
+import { encryptFeed, isEncryptedFeed } from './encryption.js'
+import type { FeedFetch, Submission, SubmissionTarget } from './mentions.js'
 import { pathFromPublicUrl } from './paths.js'
 import type { PupsSession } from './session.js'
-import { type InReplyTo, isObject, randomString, replyTarget } from './util.js'
+import { type InReplyTo, isObject, parseUrl, randomString, replyTarget } from './util.js'
 
 const RFC1_URL = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
 const JSON_FEED = 'https://jsonfeed.org/version/1.1'
@@ -38,8 +39,10 @@ export type CommentChanges = { [K in Exclude<keyof CommentInput, 'target' | 'inR
 export interface CommentResult {
   /** The comment's `source`: the public URL of its comment feed plus `#<id>`. It never changes. */
   source: string
-  /** The comment feed, below `/appdata/<client-host>/comments/`. */
+  /** The comment feed, below `/appdata/<client-host>/comments/`, or `/appdata/<client-host>/encrypted/` for an encrypted comment. */
   path: string
+  /** The comment is published encrypted (RFC-19); the readable copy is in the app's private folder. */
+  encrypted?: true
   /** The item as stored; for a deleted comment, as it was. */
   item: FeedItem
   /** The RFC-4 submission; missing with `submit: false`. */
@@ -49,6 +52,26 @@ export interface CommentResult {
 type SubmitOption = Signal & {
   /** Submit to the target after writing (default `true`). Show the target's terms of service before the first one. */
   submit?: boolean
+  /**
+   * Read the target with the owner's identity (`session.fetchFeedAsOwner()`), as a restricted feed (RFC-18) needs it.
+   * Only for a feed the user subscribed to as themselves. Needs the scope `identity-tokens`.
+   */
+  asOwner?: boolean
+  /**
+   * How the target takes comments, if the app knows it, e.g. from the feed it shows: the target isn't read for it then,
+   * which its server may not allow a browser. Needs `submissions.url`. For a feed only some can read, set `restricted`.
+   */
+  known?: SubmissionTarget
+}
+
+type PostOption = SubmitOption & {
+  /**
+   * Whether to publish the comment encrypted, so that only the target's server can read it (RFC-19). By default, it is
+   * if the target supports it and is restricted, or only delivers comments to its owner (`republish: "no"`). A
+   * restricted target without support is refused with `unsupported`, before anything is published. After the user agreed
+   * that everybody who finds the address can read the comment, pass `false`: it then gets a file with a random name.
+   */
+  encrypt?: boolean
 }
 
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -124,27 +147,37 @@ export class PupsComments {
    * @throws {PupsError} `invalid_request` for a bad target or missing content; `invalid_feed` if the file holds
    *   something else; the errors of writing.
    */
-  async post(input: CommentInput, options: SubmitOption = {}): Promise<CommentResult> {
+  async post(input: CommentInput, options: PostOption = {}): Promise<CommentResult> {
     const { target, inReplyToTitle, markdown, ...fields } = input
+    const publicPath = await this.pathFor(target, now())
     const item: FeedItem = { id: randomString(12), ...fields, date_published: now() }
     if (markdown !== undefined) setMarkdown(item, markdown)
     checkContent(item)
-    const path = await this.pathFor(target, item.date_published!)
-    item._source = { about: RFC1_URL, ...isObject(item._source) ? item._source : {}, inReplyTo: await this.#inReplyTo(target, inReplyToTitle, options.signal) }
+    const info = await this.#target(target, options)
+    const encrypt = this.#encrypts(target, info, options.encrypt)
+    item._source = { about: RFC1_URL, ...isObject(item._source) ? item._source : {}, inReplyTo: await this.#inReplyTo(target, inReplyToTitle, options) }
+    if (encrypt) {
+      const path = `${this.#encryptedPath}${randomString(16)}.json`
+      const feedUrl = this.#session.publicUrl(path)
+      await this.#session.create(this.#copyOf(path), { ...this.#newFeed(feedUrl), items: [item] }, { contentType: 'application/feed+json', signal: options.signal })
+      return this.#result(feedUrl, path, item, options, false, info)
+    }
+    // On a restricted feed without encryption, an address that nobody can guess is better than nothing (RFC-19).
+    const path = info?.restricted ? `${this.#session.appDataPath}comments/unlisted/${randomString(16)}.json` : publicPath
     const feedUrl = this.#session.publicUrl(path)
     await this.#session.update(path, async file => {
       const doc = file ? await this.#feed(file.json(), path) : this.#newFeed(feedUrl)
       return { ...doc, items: [item, ...doc.items] }
     }, { contentType: 'application/feed+json', signal: options.signal })
-    return this.#result(feedUrl, path, item, options)
+    return this.#result(feedUrl, path, item, options, false, info)
   }
 
   /** A comment, given by its `source`; undefined if its feed or the item doesn't exist. */
   async get(source: string, options: Signal = {}): Promise<CommentResult | undefined> {
-    const { path, id } = this.#parse(source)
-    const file = await this.#session.get(path, options)
-    const item = file ? (await this.#feed(file.json(), path)).items.find(i => i.id == id) : undefined
-    return item && { source, path, item }
+    const { path, file: stored, id, encrypted } = this.#parse(source)
+    const file = await this.#session.get(stored, options)
+    const item = file ? (await this.#feed(file.json(), stored)).items.find(i => i.id == id) : undefined
+    return item && { source, path, item, ...encrypted ? { encrypted } : {} }
   }
 
   /**
@@ -153,10 +186,10 @@ export class PupsComments {
    * @throws {PupsError} `not_found` if the comment doesn't exist.
    */
   async edit(source: string, changes: CommentChanges | ((item: FeedItem) => FeedItem), options: SubmitOption = {}): Promise<CommentResult> {
-    const { path, id } = this.#parse(source)
+    const { path, file: stored, id } = this.#parse(source)
     let changed: FeedItem | undefined
-    await this.#session.update(path, async file => {
-      const doc = file ? await this.#feed(file.json(), path) : undefined
+    await this.#session.update(stored, async file => {
+      const doc = file ? await this.#feed(file.json(), stored) : undefined
       const current = doc?.items.find(i => i.id == id)
       if (!doc || !current) throw new PupsError('not_found', `There is no comment ${source}.`)
       changed = this.#change(structuredClone(current), changes)
@@ -172,15 +205,15 @@ export class PupsComments {
    * @throws {PupsError} `not_found` if the comment doesn't exist.
    */
   async delete(source: string, options: SubmitOption = {}): Promise<CommentResult> {
-    const { path, id } = this.#parse(source)
+    const { path, file: stored, id } = this.#parse(source)
     for (let attempt = 1; ; attempt++) {
-      const file = await this.#session.get(path, options)
-      const doc = file ? await this.#feed(file.json(), path) : undefined
+      const file = await this.#session.get(stored, options)
+      const doc = file ? await this.#feed(file.json(), stored) : undefined
       const item = doc?.items.find(i => i.id == id)
       if (!file || !doc || !item) throw new PupsError('not_found', `There is no comment ${source}.`)
       const items = doc.items.filter(i => i.id != id)
       try {
-        await this.#session.replace(path, { ...doc, items }, file.etag, { contentType: 'application/feed+json', signal: options.signal })
+        await this.#session.replace(stored, { ...doc, items }, file.etag, { contentType: 'application/feed+json', signal: options.signal })
       } catch (e) {
         if (isPupsError(e, 'precondition_failed') && attempt < 5) continue
         throw e
@@ -191,22 +224,97 @@ export class PupsComments {
 
   /**
    * Submits a comment to its target (RFC-4 "Submitting"), e.g. again after a failure. Waits until its feed shows the
-   * comment as it is now, or no longer shows it after a delete, so that the server doesn't fetch an older copy.
+   * comment as it is now, or no longer shows it after a delete, so that the server doesn't fetch an older copy. An
+   * encrypted comment is encrypted and published again from the private copy, with a new key.
+   * @throws {PupsError} `unsupported` if the target takes no submissions, or no encrypted ones and the comment is encrypted.
    */
-  async submit(source: string, target: string, options: Signal & { deleted?: boolean } = {}): Promise<Submission> {
-    const mentions = this.#session.mentions
-    const { id } = this.#parse(source)
-    await mentions.waitForItem(source.slice(0, source.indexOf('#')), id, item => options.deleted ? !item : !!item, options)
-    return mentions.submit(source, target, options)
+  submit(source: string, target: string, options: Signal & { deleted?: boolean; asOwner?: boolean; known?: SubmissionTarget } = {}): Promise<Submission> {
+    return this.#submit(source, target, options, options.known)
   }
 
-  async #result(feedUrl: string, path: string, item: FeedItem, options: SubmitOption, deleted = false): Promise<CommentResult> {
+  /**
+   * Deletes the public file of an encrypted comment (RFC-19 "Cleaning up"): once `submissionStatus()` says `success` or
+   * `deleted`, never while it is `waiting` or `pending`. The private copy stays, for `edit()` and `delete()`, unless the
+   * comment was deleted. Does nothing for other comments, whose servers may read them again.
+   */
+  async cleanUp(source: string, options: Signal = {}): Promise<void> {
+    const { path, file: stored, encrypted } = this.#parse(source)
+    if (!encrypted) return
+    const copy = await this.#session.get(stored, options)
+    const remove = (p: string) => this.#session.delete(p, options).catch(e => {
+      if (!isPupsError(e, 'not_found')) throw e
+    })
+    await remove(path)
+    if (copy && !(await this.#feed(copy.json(), stored)).items.length) await remove(stored)
+  }
+
+  async #submit(source: string, target: string, options: Signal & { deleted?: boolean; asOwner?: boolean }, info?: SubmissionTarget): Promise<Submission> {
+    const mentions = this.#session.mentions
+    const { id, path, file: stored, encrypted } = this.#parse(source)
+    const fetchFeed = this.#fetchFeed(options)
+    if (encrypted) {
+      const { submissions, encryption } = info ?? await mentions.submissionTarget(target, { fetchFeed, signal: options.signal })
+      if (!encryption) throw this.#unsupported(target)
+      const copy = await this.#session.get(stored, options)
+      if (!copy) throw new PupsError('not_found', `There is no comment ${source}.`)
+      const { encrypted: body, key } = await encryptFeed(await this.#feed(copy.json(), stored))
+      await this.#session.put(path, { ...body }, { contentType: 'application/json', signal: options.signal })
+      await mentions.waitForFile(source.slice(0, source.indexOf('#')), doc => isEncryptedFeed(doc) && doc.iv == body.iv, options)
+      return mentions.submit(source, target, { endpoint: submissions!.url as string, sourceKey: key, signal: options.signal })
+    }
+    await mentions.waitForItem(source.slice(0, source.indexOf('#')), id, item => options.deleted ? !item : !!item, options)
+    const endpoint = info?.submissions?.url
+    return mentions.submit(source, target, { fetchFeed, signal: options.signal, ...typeof endpoint == 'string' && parseUrl(endpoint) ? { endpoint } : {} })
+  }
+
+  get #encryptedPath() {
+    return `${this.#session.appDataPath}encrypted/`
+  }
+
+  /** The readable copy of an encrypted comment feed, in the app's private folder (RFC-19 "The URL"). */
+  #copyOf(path: string) {
+    return `${this.#session.privatePath}encrypted/${path.slice(this.#encryptedPath.length)}`
+  }
+
+  #fetchFeed(options: { asOwner?: boolean }): FeedFetch | undefined {
+    return options.asOwner ? (url, init) => this.#session.fetchFeedAsOwner(url, init) : undefined
+  }
+
+  #unsupported(target: string) {
+    return new PupsError('unsupported', `The server of ${target.split('#')[0]} doesn't take encrypted comments (RFC-19). Unencrypted, everybody who finds the comment's address can read it.`)
+  }
+
+  /**
+   * How the target takes comments. Undefined if it can't be read and nothing is submitted; otherwise that is an error,
+   * before anything is published.
+   */
+  async #target(target: string, options: SubmitOption): Promise<SubmissionTarget | undefined> {
+    if (options.known) return options.known
+    try {
+      return await this.#session.mentions.submissionTarget(target, { fetchFeed: this.#fetchFeed(options), signal: options.signal })
+    } catch (e) {
+      if (isPupsError(e) && (e.status == 401 || e.status == 403))
+        throw new PupsError('insufficient_scope', `${target.split('#')[0]} is restricted: ${options.asOwner ? 'the owner may not read it' : 'read it with asOwner'} (RFC-18).`, { status: e.status, cause: e })
+      if ((options.submit ?? true) || isPupsError(e, 'aborted')) throw e
+      return undefined
+    }
+  }
+
+  /** Whether to encrypt a comment (RFC-19 "What clients do"). Throws `unsupported` if it should be, and can't. */
+  #encrypts(target: string, info: SubmissionTarget | undefined, wanted: boolean | undefined): boolean {
+    // An abstract links to the full text, which must then be public.
+    const possible = !!info?.encryption && info.submissions!.republish != 'summary'
+    if (wanted ? !possible : wanted === undefined && info?.restricted && !possible) throw this.#unsupported(target)
+    return wanted ?? (possible && (info!.restricted || info!.submissions!.republish == 'no'))
+  }
+
+  async #result(feedUrl: string, path: string, item: FeedItem, options: SubmitOption, deleted = false, info?: SubmissionTarget): Promise<CommentResult> {
     const source = `${feedUrl}#${encodeURIComponent(item.id)}`
     const target = replyTarget(item)
     const submission = options.submit ?? true
-      ? target && await this.submit(source, target, { signal: options.signal, deleted })
+      ? target && await this.#submit(source, target, { signal: options.signal, asOwner: options.asOwner, deleted }, info ?? options.known)
       : undefined
-    return { source, path, item, ...submission ? { submission } : {} }
+    return { source, path, item, ...path.startsWith(this.#encryptedPath) ? { encrypted: true as const } : {}, ...submission ? { submission } : {} }
   }
 
   /**
@@ -214,9 +322,9 @@ export class PupsComments {
    * title is read from the target: a comment's own title, if any (an item that answers something is a comment), else
    * the feed's.
    */
-  async #inReplyTo(target: string, title: string | null | undefined, signal?: AbortSignal): Promise<InReplyTo> {
+  async #inReplyTo(target: string, title: string | null | undefined, options: SubmitOption): Promise<InReplyTo> {
     if (title === undefined) {
-      const found = await this.#session.mentions.findItem(target, { signal }).catch(e => {
+      const found = await this.#session.mentions.findItem(target, { signal: options.signal, fetchFeed: this.#fetchFeed(options) }).catch(e => {
         if (isPupsError(e, 'aborted')) throw e
         return undefined
       })
@@ -258,11 +366,13 @@ export class PupsComments {
     return { ...item, id, date_published, _source: { ...source, inReplyTo: target }, date_modified: now() }
   }
 
-  #parse(source: string): { path: string; id: string } {
+  /** The comment's feed, and `file`, where it can be read: for an encrypted one, the private copy. */
+  #parse(source: string): { path: string; file: string; id: string; encrypted?: true } {
     const at = source.indexOf('#')
     const path = at > 0 ? pathFromPublicUrl(this.#session.server, source.slice(0, at)) : undefined
-    if (!path || !path.startsWith(`${this.#session.appDataPath}comments/`))
+    const encrypted = !!path?.startsWith(this.#encryptedPath)
+    if (!path || !encrypted && !path.startsWith(`${this.#session.appDataPath}comments/`))
       throw new PupsError('invalid_request', `${source} is not a comment in this app's comment feeds.`)
-    return { path, id: decodeURIComponent(source.slice(at + 1)) }
+    return { path, file: encrypted ? this.#copyOf(path) : path, id: decodeURIComponent(source.slice(at + 1)), ...encrypted ? { encrypted } : {} }
   }
 }

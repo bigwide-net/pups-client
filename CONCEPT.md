@@ -494,14 +494,15 @@ class Mentions {
 
 ```ts
 class PupsComments {
-  post(input: CommentInput, options?: { submit?: boolean }): Promise<CommentResult>     // input.target: the answered item, or a group feed
+  post(input: CommentInput, options?: { submit?: boolean; asOwner?: boolean; encrypt?: boolean }): Promise<CommentResult>     // input.target: the answered item, or a group feed
   get(source: string): Promise<CommentResult | undefined>
-  edit(source: string, changes: CommentChanges | ((item: FeedItem) => FeedItem), options?: { submit?: boolean }): Promise<CommentResult>
-  delete(source: string, options?: { submit?: boolean }): Promise<CommentResult>
-  submit(source: string, target: string, options?: { deleted?: boolean }): Promise<Submission>   // again, e.g. after a failure
+  edit(source: string, changes: CommentChanges | ((item: FeedItem) => FeedItem), options?: { submit?: boolean; asOwner?: boolean }): Promise<CommentResult>
+  delete(source: string, options?: { submit?: boolean; asOwner?: boolean }): Promise<CommentResult>
+  submit(source: string, target: string, options?: { deleted?: boolean; asOwner?: boolean }): Promise<Submission>   // again, e.g. after a failure
+  cleanUp(source: string): Promise<void>   // deletes the public file of an encrypted comment
   pathFor(target: string, date: Date | string): Promise<string>
 }
-interface CommentResult { source: string; path: string; item: FeedItem; submission?: Submission }
+interface CommentResult { source: string; path: string; encrypted?: true; item: FeedItem; submission?: Submission }
 commentFeedPath(target, date): Promise<string>   // 'b7b/8ec59ab09c61ab7b.json'
 ```
 
@@ -509,6 +510,9 @@ commentFeedPath(target, date): Promise<string>   // 'b7b/8ec59ab09c61ab7b.json'
 - **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, `delete()` removes it, and keeps the file when it is empty: RFC-4 servers delete a comment only when its feed is readable and no longer has it, or answers 410, never on a 404.
 - **What it answers**: `_source.inReplyTo` in RFC-1's object form, `{ value: target, feedUrl, feedTitle }`.
 - **Submitting**: after each write, unless `submit: false`, the library waits until the public file shows the change, then sends the webmention with `source` = file URL + `#<id>` to the target's `_submissions.url`. It sends no RFC-11 mentions for comments.
+- **How the target takes comments** is read before anything is written, with `mentions.submissionTarget()`: from an archive or a comment feed, it follows `_archive.updates_url` and `_pups.inReplyTo` on the same host up to the feed file, which has the `_submissions`. `asOwner` reads with a read token (RFC-10), so the feed counts as restricted, as does one with `_access` other than `public`. With `known`, the app says how, and nothing is read.
+- **Encrypted comments** (RFC-19): one comment per file, with a random name. `/appdata/<client-host>/private/encrypted/<name>.json` is the readable copy and is written first; `/appdata/<client-host>/encrypted/<name>.json` is the JWE, written anew with a new key and iv by every submission, which waits until the public file shows that iv. The key exists only in memory. The webmention with `source_key` goes only to an https endpoint of a feed that announces `encryption`, without following redirects and without the `no-cors` fallback.
+- **When it encrypts**: by default for restricted feeds and those with `republish: "no"`, if they announce `encryption`; `republish: "summary"` can't be, since the abstract links to the full text. A restricted feed where it can't is refused with `unsupported`. `encrypt: false` publishes in the clear, for a restricted feed as `comments/unlisted/<random name>.json`, whose address can't be computed.
 
 ### Cards
 

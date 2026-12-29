@@ -2,6 +2,7 @@ import { type SharedPost, sharedPostFromItem } from './cards.js'
 import type { FeedItem } from './feed.js'
 import { accountHost, asciiHost, itemHandles, type HandleSource } from './handles.js'
 import { isPupsError, PupsError } from './errors.js'
+import { takesEncrypted } from './encryption.js'
 import { fetchWithTimeout, isObject, replyTarget, sleep } from './util.js'
 
 /** The link relation of the mention endpoint in `host-meta.json` (RFC-11 "Discovery"). A placeholder in RFC-11. */
@@ -9,6 +10,8 @@ export const MENTION_REL = 'https://bigwide.net/ns/mention'
 
 /** RFC-11: senders should notify at most this many accounts per post. */
 const MAX_ACCOUNTS = 20
+/** From a comment feed up to the feed file: the deepest reply, an archive, the feed file. */
+const MAX_FEED_HOPS = 13
 /** RFC-4 "Archived items": servers follow at least 10 pages; so does the sender looking for an item. */
 const MAX_PAGES = 10
 const DAY_MS = 24 * 3600_000
@@ -90,6 +93,8 @@ export interface Submission extends Delivery {
 /** An RFC-4 status page. */
 export type SubmissionStatus =
   | { status: 'waiting' }
+  /** Accepted, and waiting for the owner or a moderator. Stop polling. */
+  | { status: 'pending' }
   | { status: 'success'; pubDate?: string; pubUrl?: string }
   | { status: 'deleted' }
   | { status: 'failure'; code?: string; text?: string }
@@ -118,6 +123,19 @@ export interface FoundItem {
   author?: string
   /** False if the item's author declined reply mentions, with RFC-4 `_commenting.notifyReplies: false` (RFC-11 "Opting out"). */
   notifyReplies?: boolean
+}
+
+/** Reads a feed instead of the anonymous `fetch`, e.g. `session.fetchFeedAsOwner` for a restricted feed (RFC-18). */
+export type FeedFetch = (url: string, init: { headers?: HeadersInit; signal?: AbortSignal }) => Promise<Response>
+
+/** How a feed takes submissions, from `submissionTarget()`. */
+export interface SubmissionTarget {
+  /** The feed's RFC-4 `_submissions`; undefined if it takes none. */
+  submissions?: Record<string, unknown>
+  /** Whether only some can read the feed (RFC-18 `_access`, or it was read with `fetchFeed`). */
+  restricted: boolean
+  /** Whether the receiver decrypts submissions (RFC-19). */
+  encryption: boolean
 }
 
 interface Feed {
@@ -250,22 +268,25 @@ export class Mentions {
     return (await this.#sendWithBody(endpoint, source, target, options)).delivery
   }
 
-  async #sendWithBody(endpoint: string, source: string, target: string, options: { signal?: AbortSignal; retry?: boolean }) {
+  async #sendWithBody(endpoint: string, source: string, target: string, options: { signal?: AbortSignal; retry?: boolean; sourceKey?: string }) {
     const delays = options.retry === false ? [] : this.#retryDelays
     for (let attempt = 0; ; attempt++) {
-      const answer = await this.#post(endpoint, source, target, options.signal)
+      const answer = await this.#post(endpoint, source, target, options.signal, options.sourceKey)
       if (answer.delivery.status != 'failed' || attempt >= delays.length) return answer
       await sleep(Math.max(delays[attempt]!, Math.min(answer.retryAfterMs, 600_000)), options.signal)
     }
   }
 
-  async #post(endpoint: string, source: string, target: string, signal?: AbortSignal): Promise<{ delivery: Delivery; json?: unknown; retryAfterMs: number }> {
-    const body = () => new URLSearchParams({ source, target })
+  async #post(endpoint: string, source: string, target: string, signal?: AbortSignal, sourceKey?: string): Promise<{ delivery: Delivery; json?: unknown; retryAfterMs: number }> {
+    const body = () => new URLSearchParams({ source, target, ...sourceKey ? { source_key: sourceKey } : {} })
     let response: Response
     try {
-      response = await fetchWithTimeout(this.#fetch, endpoint, { method: 'POST', body: body(), credentials: 'omit' }, this.#timeoutMs, signal)
+      response = await fetchWithTimeout(this.#fetch, endpoint, { method: 'POST', body: body(), credentials: 'omit',
+        // The key is for this endpoint only (RFC-19).
+        ...sourceKey ? { redirect: 'manual' } : {} }, this.#timeoutMs, signal)
     } catch (e) {
       if (isPupsError(e, 'aborted')) throw e
+      if (sourceKey) return { delivery: { status: 'failed', message: e instanceof Error ? e.message : String(e) }, retryAfterMs: 0 }
       // A browser hides the answer of an endpoint without CORS headers, but a form-encoded POST is a simple request
       // and reaches it anyway: send it without reading the answer.
       try {
@@ -319,21 +340,47 @@ export class Mentions {
    * Submits a comment or post to an RFC-4 feed (RFC-4 "Submitting"): `source` is the item in the author feed,
    * `target` the answered item (feed URL plus `#<id>`), or the group feed for a new post. The endpoint is the
    * target feed's `_submissions.url`, unless given. The app must have shown the target's terms of service and what
-   * `republish` means before the first submission (RFC-4 "Republishing").
-   * @throws {PupsError} `unsupported` if the target feed takes no submissions.
+   * `republish` means before the first submission (RFC-4 "Republishing"). `sourceKey` is the key of an encrypted
+   * source (RFC-19), only for an https endpoint of a feed that announces `encryption`; `session.comments` does all that.
+   * @throws {PupsError} `unsupported` if the target feed takes no submissions, or no encrypted ones.
    */
-  async submit(source: string, target: string, options: { endpoint?: string; signal?: AbortSignal } = {}): Promise<Submission> {
+  async submit(source: string, target: string, options: { endpoint?: string; sourceKey?: string; fetchFeed?: FeedFetch; signal?: AbortSignal } = {}): Promise<Submission> {
     let endpoint = options.endpoint
     if (!endpoint) {
-      const submissions = (await this.findItem(target, { ...options, item: false })).submissions
+      const { submissions, encryption } = await this.submissionTarget(target, options)
       if (!isHttpUrl(submissions?.url))
         throw new PupsError('unsupported', `${splitRef(target)[0]} takes no submissions: it has no _submissions with a url (RFC-4).`)
+      if (options.sourceKey && !encryption) throw new PupsError('unsupported', `${splitRef(target)[0]} takes no encrypted submissions (RFC-19).`)
       endpoint = submissions!.url as string
     }
-    const { delivery, json } = await this.#sendWithBody(endpoint, source, target, { signal: options.signal, retry: false })
+    if (options.sourceKey && !isHttps(endpoint)) throw new PupsError('unsupported', `A key is only sent to an https endpoint, not to ${endpoint} (RFC-19).`)
+    const { delivery, json } = await this.#sendWithBody(endpoint, source, target, { signal: options.signal, retry: false, sourceKey: options.sourceKey })
     const statusUrl = delivery.location ?? (isObject(json) && typeof json.statusUrl == 'string' ? json.statusUrl : undefined)
     const guid = isObject(json) && typeof json.guid == 'string' ? json.guid : undefined
     return { ...delivery, endpoint, ...statusUrl ? { statusUrl } : {}, ...guid ? { guid } : {} }
+  }
+
+  /**
+   * How the feed of `target` takes submissions. An archive and an RFC-7 comment feed carry no `_submissions`: those of
+   * the feed file they belong to apply, found through `_archive.updates_url` and `_pups.inReplyTo` on the same host.
+   * @throws {PupsError} those of `findItem()`, if the feed can't be read; with `status` 401 or 403 if it is restricted.
+   */
+  async submissionTarget(target: string, options: { fetchFeed?: FeedFetch; signal?: AbortSignal } = {}): Promise<SubmissionTarget> {
+    let feed = await this.#readFeed(splitRef(target)[0], options.signal, options.fetchFeed)
+    const { host } = new URL(feed.url)
+    const seen = new Set<string>()
+    let restricted = !!options.fetchFeed
+    for (;;) {
+      seen.add(feed.url)
+      const { _access: access, _submissions: submissions, _pups: pups } = feed.doc
+      restricted ||= access !== undefined && !(isObject(access) && access.level == 'public')
+      const next = archiveField(feed.doc, 'updates_url') ?? (!isObject(submissions) && isObject(pups) ? pups.inReplyTo : undefined)
+      if (typeof next != 'string')
+        return { ...isObject(submissions) ? { submissions } : {}, restricted, encryption: takesEncrypted(isObject(submissions) ? submissions : undefined) }
+      const url = splitRef(new URL(next, feed.url).href)[0]
+      if (new URL(url).host != host || seen.has(url) || seen.size >= MAX_FEED_HOPS) return { restricted, encryption: false }
+      feed = await this.#readFeed(url, options.signal, options.fetchFeed)
+    }
   }
 
   /** Reads an RFC-4 status page. */
@@ -408,15 +455,15 @@ export class Mentions {
    * `_archive.archive_url`) on the same host, at most 10 pages. JSON Feed only.
    * @throws {PupsError} `network`, `not_found` or `invalid_feed` if the first feed can't be read.
    */
-  async findItem(ref: string, options: { signal?: AbortSignal; item?: boolean } = {}): Promise<FoundItem> {
+  async findItem(ref: string, options: { signal?: AbortSignal; item?: boolean; fetchFeed?: FeedFetch } = {}): Promise<FoundItem> {
     const [url, id] = splitRef(ref)
-    const first = await this.#readFeed(url, options.signal)
+    const first = await this.#readFeed(url, options.signal, options.fetchFeed)
     // An RFC-13 archive takes its _submissions and _mentions from its feed file (RFC-7 "Receiving comments", RFC-11 "In the feed").
     let owner = first
     const updates = archiveField(first.doc, 'updates_url')
     if (typeof updates == 'string') {
       const feedUrl = new URL(updates, first.url)
-      owner = feedUrl.host == new URL(first.url).host ? await this.#readFeed(feedUrl.href, options.signal).catch(() => ({ url: feedUrl.href, doc: {} })) : { url: feedUrl.href, doc: {} }
+      owner = feedUrl.host == new URL(first.url).host ? await this.#readFeed(feedUrl.href, options.signal, options.fetchFeed).catch(() => ({ url: feedUrl.href, doc: {} })) : { url: feedUrl.href, doc: {} }
     }
     const submissions = isObject(owner.doc._submissions) ? owner.doc._submissions : undefined
     const declared = isObject(owner.doc._mentions) ? owner.doc._mentions.url : undefined
@@ -438,7 +485,7 @@ export class Mentions {
       if (typeof next != 'string') break
       const nextUrl: URL = new URL(next, feed.url)
       if (nextUrl.host != new URL(url).host || seen.has(nextUrl.href)) break
-      feed = await this.#readFeed(nextUrl.href, options.signal).catch(e => {
+      feed = await this.#readFeed(nextUrl.href, options.signal, options.fetchFeed).catch(e => {
         if (isPupsError(e, 'aborted')) throw e
         return undefined
       })
@@ -459,9 +506,11 @@ export class Mentions {
     return sharedPostFromItem(found.item, { ...doc, ...found.submissions ? { _submissions: found.submissions } : {} }, { url: found.feedUrl, address: ref })
   }
 
-  async #readFeed(url: string, signal?: AbortSignal): Promise<Feed> {
-    const response = await fetchWithTimeout(this.#fetch, url, { credentials: 'omit', headers: { Accept: 'application/feed+json, application/json' } }, this.#timeoutMs, signal)
-    if (!response.ok) throw new PupsError('not_found', `${url} answered HTTP ${response.status}.`)
+  async #readFeed(url: string, signal?: AbortSignal, fetchFeed?: FeedFetch): Promise<Feed> {
+    const headers = { Accept: 'application/feed+json, application/json' }
+    const response = fetchFeed ? await fetchFeed(url, { headers, signal })
+      : await fetchWithTimeout(this.#fetch, url, { credentials: 'omit', headers }, this.#timeoutMs, signal)
+    if (!response.ok) throw new PupsError('not_found', `${url} answered HTTP ${response.status}.`, { status: response.status })
     const text = await response.text()
     if (text.length > MAX_FEED_BYTES) throw new PupsError('invalid_feed', `${url} is too large.`)
     let doc: unknown
@@ -480,19 +529,26 @@ export class Mentions {
    * so that a receiver that fetches it right away doesn't get an older copy from a cache (RFC-11 "When"). Gives up
    * after the `visibilityDelays`, or at once if the feed can't be read.
    */
-  async waitForItem(feedUrl: string, id: string, ready: (item: FeedItem | undefined) => boolean, options: { signal?: AbortSignal } = {}): Promise<boolean> {
+  waitForItem(feedUrl: string, id: string, ready: (item: FeedItem | undefined) => boolean, options: { signal?: AbortSignal } = {}): Promise<boolean> {
+    return this.waitForFile(feedUrl, doc => {
+      const items: unknown[] = isObject(doc) && Array.isArray(doc.items) ? doc.items : []
+      return ready(items.find((i): i is FeedItem => isObject(i) && i.id == id))
+    }, options)
+  }
+
+  /** `waitForItem()` for any JSON file: waits until `ready` accepts the document at the public URL `url`. */
+  async waitForFile(url: string, ready: (doc: unknown) => boolean, options: { signal?: AbortSignal } = {}): Promise<boolean> {
     for (let attempt = 0; ; attempt++) {
-      let doc: Record<string, unknown>
+      let doc: unknown
       try {
-        const response = await fetchWithTimeout(this.#fetch, feedUrl, { credentials: 'omit', cache: 'no-store' }, this.#timeoutMs, options.signal)
+        const response = await fetchWithTimeout(this.#fetch, url, { credentials: 'omit', cache: 'no-store' }, this.#timeoutMs, options.signal)
         if (!response.ok) return false
         doc = await response.json()
       } catch (e) {
         if (isPupsError(e, 'aborted')) throw e
         return false
       }
-      const items: unknown[] = Array.isArray(doc?.items) ? doc.items : []
-      if (ready(items.find((i): i is FeedItem => isObject(i) && i.id == id))) return true
+      if (ready(doc)) return true
       if (attempt >= this.#visibilityDelays.length) return false
       await sleep(this.#visibilityDelays[attempt]!, options.signal)
     }
