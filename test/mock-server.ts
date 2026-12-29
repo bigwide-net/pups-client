@@ -4,13 +4,13 @@ import { archiveOwner, HttpError, isFeed, isFeedPath, isKept, KeptFeed, type Kep
 /**
  * An in-memory PUPS server for tests, as a `fetch` function. Implements discovery, the authorization code flow
  * (consent is simulated by `authorize()`), refresh with rotation, reuse detection and the grace period, revocation,
- * the upload API (or the POST fallback), private files (RFC-6 "Private areas"), the host-meta endpoint, kept feeds
- * (RFC-7, see mock-feeds.ts) and the token exchange for identity tokens (RFC-10). Requests to other origins go to
+ * the upload API (or the POST fallback), private files (PUPS "Private areas"), the host-meta endpoint, kept feeds
+ * (PUPS Feeds, see mock-feeds.ts) and the token exchange for identity tokens. Requests to other origins go to
  * `state.sites`; for those, the mock follows redirects like `fetch` does unless `redirect` is `'manual'`, keeping
  * every header, as the worst case.
  */
 const PAGES_REL = 'https://bigwide.net/ns/pages'
-/** The former name of PAGES_REL (RFC-15), which servers accept in the host-meta endpoint until a later version. */
+/** The former name of PAGES_REL (Site Profiles), which servers accept in the host-meta endpoint until a later version. */
 const LEGACY_PAGES_REL = 'https://bigwide.net/ns/webpup-pages'
 const currentRel = (rel: unknown) => rel == LEGACY_PAGES_REL ? PAGES_REL : rel
 
@@ -195,7 +195,7 @@ export function createMockServer(options: MockOptions = {}) {
     return json(400, { error: 'unsupported_grant_type' })
   }
 
-  /** A token exchange (RFC-10 "Token exchange"), checked in the order of the RFC. The token is a JWT with a fake signature. */
+  /** A token exchange (Identity Tokens "Token exchange"), checked in the order of the RFC. The token is a JWT with a fake signature. */
   function tokenExchange(body: URLSearchParams): Response {
     if (options.identityTokens == false) return json(400, { error: 'unsupported_grant_type' })
     const grant = grantForAccess(body.get('subject_token') ?? '')
@@ -267,7 +267,7 @@ export function createMockServer(options: MockOptions = {}) {
     throw e
   }
 
-  /** POST of an item to a kept feed (RFC-7 "Posting items"). */
+  /** POST of an item to a kept feed (PUPS Feeds "Posting items"). */
   function postItem(path: string, body: Uint8Array, auth: string | null): Response {
     const grant = auth?.startsWith('Bearer ') ? grantForAccess(auth.slice(7)) : undefined
     if (!grant) return apiError(401, 'invalid_token')
@@ -386,9 +386,9 @@ export function createMockServer(options: MockOptions = {}) {
       if (request.method == 'GET' || request.method == 'HEAD') {
         const auth = request.headers.get('Authorization')
         const priv = isPrivate(filePath)
-        // Private files: decided before looking for the file, and never cached (RFC-6 "Private areas").
+        // Private files: decided before looking for the file, and never cached (PUPS "Private areas").
         if (priv && !auth) return json(401, { error: 'invalid_token' }, { ...PRIVATE, 'WWW-Authenticate': 'Bearer' })
-        // A fresh read (RFC-6 "Fresh reads"): any valid token, the latest version, never cached.
+        // A fresh read (PUPS "Fresh reads"): any valid token, the latest version, never cached.
         const grant = auth ? grantForAccess(auth.slice(7)) : undefined
         if (auth && !grant)
           return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"', ...priv && PRIVATE } })

@@ -447,7 +447,7 @@ export class PupsClient {
 function checkClientId(clientId: string): string {
   const url = parseUrl(clientId)
   if (!url || url.protocol != 'https:' || url.pathname == '/' || url.port || url.search || url.hash || url.username || url.password)
-    throw new PupsError('invalid_request', `clientId "${clientId}" must be an HTTPS URL with a path and without port, query or fragment, e.g. https://app.example/oauth/client.json (RFC-6, Client identity).`)
+    throw new PupsError('invalid_request', `clientId "${clientId}" must be an HTTPS URL with a path and without port, query or fragment, e.g. https://app.example/oauth/client.json (PUPS, Client identity).`)
   return url.href
 }
 
@@ -455,11 +455,11 @@ function checkRedirectUri(redirectUri: string): string {
   const url = parseUrl(redirectUri)
   const ok = url && !url.hash && (url.protocol == 'https:' || (url.protocol == 'http:' && isLoopbackHost(url.hostname)))
   if (!ok)
-    throw new PupsError('invalid_request', `redirectUri "${redirectUri}" must be an HTTPS URL, or http://127.0.0.1 or http://[::1] with any port. "localhost" is not accepted (RFC-6, Client identity).`)
+    throw new PupsError('invalid_request', `redirectUri "${redirectUri}" must be an HTTPS URL, or http://127.0.0.1 or http://[::1] with any port. "localhost" is not accepted (PUPS, Client identity).`)
   return redirectUri
 }
 
-/** Compares redirect URIs as RFC-6 does: exactly, except for the port of loopback URIs. */
+/** Compares redirect URIs as PUPS does: exactly, except for the port of loopback URIs. */
 function sameRedirectUri(listed: string, actual: string): boolean {
   if (listed == actual) return true
   const a = parseUrl(listed)

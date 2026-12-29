@@ -31,7 +31,7 @@ Working with files (paths without leading "/" are in the app's own directory):
   pups url <path>                      Print the public URL of a path
   pups link add|remove <rel> <path>    Add or remove a host-meta.json link to one of your files
   pups property set <uri> <value>      Set a host-meta.json property
-  pups identity-token <origin>         Print an identity token for <origin> (RFC-10, scope identity-tokens)
+  pups identity-token <origin>         Print an identity token for <origin> (Identity Tokens, scope identity-tokens)
   pups logout [--keep-grant]           Forget the credentials and revoke the grant
   pups sessions                        List stored sessions
 

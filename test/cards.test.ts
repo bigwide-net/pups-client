@@ -4,7 +4,7 @@ import { isPupsError } from '../src/errors.js'
 import type { FeedItem } from '../src/feed.js'
 import { Mentions } from '../src/mentions.js'
 
-const RFC1 = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
+const JSON_FEED_SOURCE = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
 const page = 'https://slowweb.example.org/2026/12/rss-moment'
 const mara: SharedPost = {
   url: page,
@@ -27,7 +27,7 @@ const errorCode = (f: () => unknown) => {
   return undefined
 }
 
-describe('cards (RFC-17)', () => {
+describe('cards (Sharing and Linking)', () => {
   it('writes a share in the pattern of the RFC', () => {
     expect(cardHtml(mara)).toBe('<blockquote class="sharing-card h-cite u-repost-of" cite="https://slowweb.example.org/2026/12/rss-moment">'
       + '<img class="u-photo" src="https://tim.example.com/cards/rss-moment-1200.jpg" alt="" width="1200" height="630">'
@@ -90,13 +90,13 @@ describe('cards (RFC-17)', () => {
 describe('sharedPostFromItem', () => {
   const feed = {
     version: 'https://jsonfeed.org/version/1.1', title: 'The Slow Web Journal', home_page_url: 'https://slowweb.example.org/',
-    feed_url: 'https://slowweb.example.org/feed.json', authors: [{ name: 'Editors' }], _source: { about: RFC1, accounts: { socialspec: '@slowweb.example.org' } },
+    feed_url: 'https://slowweb.example.org/feed.json', authors: [{ name: 'Editors' }], _source: { about: JSON_FEED_SOURCE, accounts: { socialspec: '@slowweb.example.org' } },
   }
 
   it('maps an item and its feed', () => {
     const item: FeedItem = {
       id: 'rss moment', url: '/2026/12/rss-moment', title: 'Why RSS readers are having a moment', date_published: '2026-12-09T08:00:00Z', image: 'img/a.jpg',
-      authors: [{ name: 'Mara Lindqvist', url: 'https://mara.example.net/' }], _source: { about: RFC1, accounts: { socialspec: '@mara.example.net' } },
+      authors: [{ name: 'Mara Lindqvist', url: 'https://mara.example.net/' }], _source: { about: JSON_FEED_SOURCE, accounts: { socialspec: '@mara.example.net' } },
       content_html: `<blockquote class="sharing-card h-cite u-repost-of" cite="https://x.example/"><p>Other post</p></blockquote><p>${'word '.repeat(100)}</p>`,
     }
     expect(sharedPostFromItem(item, feed, { url: 'https://slowweb.example.org/feed.json?x' })).toEqual({
@@ -123,7 +123,7 @@ describe('sharedPostFromItem', () => {
     expect(errorCode(() => sharedPostFromItem({ id: '1' }, { title: 'No URL' }))).toBe('invalid_request')
   })
 
-  it('uses the URL of an RFC-13 archive as item address, and its feed file to subscribe to', () => {
+  it('uses the URL of a JSON Feed archive as item address, and its feed file to subscribe to', () => {
     const archive = { ...feed, feed_url: 'https://slowweb.example.org/feed/feed.000003.json', _archive: { updates_url: 'https://slowweb.example.org/feed.json', number: 3 } }
     expect(sharedPostFromItem({ id: 'a', url: page }, archive)).toMatchObject({ itemAddress: 'https://slowweb.example.org/feed/feed.000003.json#a', feedUrl: 'https://slowweb.example.org/feed.json' })
   })

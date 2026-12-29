@@ -4,7 +4,7 @@ import { fetchWithTimeout, parseUrl, randomString, sha256Base64url } from './uti
 
 const tokenTimeoutMs = 10_000
 
-/** PKCE (RFC 7636) with S256, the only method RFC-6 accepts. */
+/** PKCE (RFC 7636) with S256, the only method PUPS accepts. */
 export async function createPkce() {
   // 48 random bytes give a 64-character verifier, within the 43–128 RFC 7636 allows.
   const verifier = randomString(48)
@@ -19,7 +19,7 @@ export interface AuthorizationRequest {
   codeChallenge: string
 }
 
-/** The URL of the authorization endpoint for a request (RFC-6 "Authorization", "Request"). */
+/** The URL of the authorization endpoint for a request (PUPS "Authorization", "Request"). */
 export function authorizationUrl(server: PupsServer, request: AuthorizationRequest): string {
   const url = new URL(server.authorizationEndpoint)
   url.searchParams.set('response_type', 'code')
@@ -56,7 +56,7 @@ export function parseCallback(url: string): CallbackParams | undefined {
   return { state, code: get('code'), iss: get('iss'), error: get('error'), errorDescription: get('error_description') }
 }
 
-/** A token response (RFC-6 "Tokens"). */
+/** A token response (PUPS "Tokens"). */
 export interface TokenResponse {
   accessToken: string
   expiresIn: number
@@ -140,7 +140,7 @@ export async function revokeToken(
 }
 
 /**
- * Verifies `me` from a token response (RFC-6 "What apps must do", step 2) and returns it normalized.
+ * Verifies `me` from a token response (PUPS "What apps must do", step 2) and returns it normalized.
  * `me` must name one of the server's identity hosts; otherwise discovery on `me` must lead to the same issuer.
  * @throws {PupsError} `identity_mismatch`
  */

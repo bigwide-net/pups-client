@@ -10,7 +10,7 @@ import { sleep } from './util.js'
  * @internal
  */
 export const timing = {
-  /** Delays before the retries of a failed refresh. All retries start within the 60-second grace period of RFC-6. */
+  /** Delays before the retries of a failed refresh. All retries start within the 60-second grace period of PUPS. */
   refreshRetryDelaysMs: [1_000, 4_000, 15_000],
   /** No refresh attempt starts later than this after the first one. */
   lastRetryStartMs: 45_000,
@@ -47,7 +47,7 @@ export interface TokenManagerContext {
  *
  * Invariant: a record is written to the store only while holding the refresh lock, and only after rereading the
  * store under that lock. Otherwise a tab could write back an older refresh token, whose later use would make the
- * server revoke the whole grant (RFC-6 "Refresh").
+ * server revoke the whole grant (PUPS "Refresh").
  * @internal
  */
 export class TokenManager {
@@ -205,7 +205,7 @@ export class TokenManager {
   }
 
   /**
-   * Refreshes, retrying promptly on network errors, `429` and `5xx` with the same refresh token. RFC-6 keeps a
+   * Refreshes, retrying promptly on network errors, `429` and `5xx` with the same refresh token. PUPS keeps a
    * replaced refresh token usable for at least 60 seconds while nothing issued by its replacement was used, so a
    * retry after a lost response succeeds instead of revoking the grant.
    */

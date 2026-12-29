@@ -391,7 +391,7 @@ describe('comments', () => {
     await feed.enableComments({ policy: { maxLength: 500, requireSocialSpec: true }, tos: `${origin}/tos.html` })
     const doc = read(mock, '/feed.json')
     expect(doc._submissions).toEqual({
-      about: 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md',
+      about: 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md',
       url: comments,
       tos: `${origin}/tos.html`,
       policies: { comments: { title: 'none', minLength: 2, maxLength: 500, maxDepth: 5, requireSocialSpec: true } },

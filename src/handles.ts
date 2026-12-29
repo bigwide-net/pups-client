@@ -1,7 +1,7 @@
 import { withoutElements } from './util.js'
 
 /**
- * Handles in text (bigwide.net RFC-11 "Handles"): `@` followed by a host name with at least two labels, e.g.
+ * Handles in text (bigwide.net Mentions "Handles"): `@` followed by a host name with at least two labels, e.g.
  * `@tim.example.com`. Not e-mail addresses (`tim@tim.example.com`), fediverse addresses (`@tim@social.example`),
  * names without a dot (`@foobar`) or paths (`@x.example/path`). A `/` directly between handles separates them:
  * `@a.example/@b.example` names both.
@@ -9,7 +9,7 @@ import { withoutElements } from './util.js'
 
 const LABEL = '[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]*[\\p{L}\\p{M}\\p{N}])?'
 const HOST = `(?:${LABEL}\\.)+\\p{L}(?:[\\p{L}\\p{M}\\p{N}-]*[\\p{L}\\p{M}\\p{N}])?`
-/** A handle, or several separated by `/`, with RFC-11's rules for the characters before and after. */
+/** A handle, or several separated by `/`, with Mentions' rules for the characters before and after. */
 const HANDLES_RE = new RegExp(
   `(?:^|(?<=[\\s\\p{P}\\p{S}]))(?<![._\\-+/@])@${HOST}(?:/@${HOST})*(?![\\p{L}\\p{M}\\p{N}_\\-/@]|\\.[\\p{L}\\p{N}])`, 'gu')
 
@@ -80,7 +80,7 @@ export function visibleText(html: string, skipCode = false): string {
   return out.replace(/\s+/g, ' ').trim()
 }
 
-/** The parts of a JSON Feed item in which RFC-11 finds handles. */
+/** The parts of a JSON Feed item in which the Mentions RFC finds handles. */
 export interface HandleSource {
   title?: unknown
   content_html?: unknown
@@ -91,7 +91,7 @@ export interface HandleSource {
 
 /**
  * The text of an item in which handles are found: the title, and the visible text of its HTML without code and without
- * RFC-17 cards (they show another author's post), or its plain text (for a `PostInput`, its Markdown).
+ * sharing cards (they show another author's post), or its plain text (for a `PostInput`, its Markdown).
  */
 export function handleText(item: HandleSource): string {
   const text = typeof item.content_text == 'string' ? item.content_text : typeof item.markdown == 'string' ? item.markdown : undefined
@@ -99,5 +99,5 @@ export function handleText(item: HandleSource): string {
   return `${typeof item.title == 'string' ? item.title : ''} ${body}`.trim()
 }
 
-/** The hosts of the handles in an item (RFC-11 "Finding handles in text"). */
+/** The hosts of the handles in an item (Mentions "Finding handles in text"). */
 export const itemHandles = (item: HandleSource) => findHandles(handleText(item))

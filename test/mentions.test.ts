@@ -7,7 +7,7 @@ import { MemoryTokenStore } from '../src/store/memory-store.js'
 import { createMockServer } from './mock-server.js'
 
 const origin = 'https://tim.example.com'
-const RFC1 = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
+const JSON_FEED_SOURCE = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
 const clients: PupsClient[] = []
 afterEach(() => {
   for (const client of clients.splice(0)) client.close()
@@ -53,7 +53,7 @@ function createWeb() {
 }
 
 const quick = (web: ReturnType<typeof createWeb>, retryDelays: number[] = []) => new Mentions({ fetch: web.fetch, retryDelays, visibilityDelays: [0, 0, 0] })
-const by = (account: string, extra: Record<string, unknown> = {}) => ({ _source: { about: RFC1, accounts: { socialspec: account }, ...extra } })
+const by = (account: string, extra: Record<string, unknown> = {}) => ({ _source: { about: JSON_FEED_SOURCE, accounts: { socialspec: account }, ...extra } })
 
 describe('discovery and sending', () => {
   it('finds the mention endpoint in host-meta.json, and caches it, also when there is none', async () => {
@@ -117,7 +117,7 @@ describe('notifyAll', () => {
     expect([web.received(alice), web.received(bob), web.received(carol)]).toEqual([[[source, 'https://alice.example/']], [[source, 'https://bob.example/feed.json#b1']], []])
   })
 
-  it('takes inReplyTo in the object form, with feedUrl and feedTitle (RFC-1)', async () => {
+  it('takes inReplyTo in the object form, with feedUrl and feedTitle (JSON Feed Source)', async () => {
     const web = createWeb()
     const bob = web.receiver('bob.example')
     web.feed('https://bob.example/feed.json', [{ id: 'b1', content_text: 'Hi', ...by('@bob.example') }])
@@ -135,7 +135,7 @@ describe('notifyAll', () => {
     expect([web.received(a).length, web.received(b).length]).toEqual([2, 1])
   })
 
-  it('sends nothing for a reply to a feed that takes RFC-4 submissions: the RFC-4 server sends the mentions', async () => {
+  it('sends nothing for a reply to a feed that takes submissions: the Feed Submissions server sends the mentions', async () => {
     const web = createWeb()
     const alice = web.receiver('alice.example')
     web.feed('https://rm.example/groups/g/posts.json', [{ id: 'g1', content_text: 'Hi', ...by('@alice.example') }], { _submissions: { url: 'https://rm.example/m', republish: 'full' } })
@@ -182,10 +182,10 @@ describe('notifyAll', () => {
   })
 })
 
-describe('the mention endpoint of a feed (RFC-11 "In the feed")', () => {
+describe('the mention endpoint of a feed (Mentions "In the feed")', () => {
   const source = `${origin}/files/feed/feed.000000.json#p1`
-  const RFC11 = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md'
-  const declare = (url: string) => ({ _mentions: { about: RFC11, url } })
+  const MENTIONS_RFC = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md'
+  const declare = (url: string) => ({ _mentions: { about: MENTIONS_RFC, url } })
   const reply = (to: string, content_text = 'Re') => ({ id: 'p1', content_text, ...by('@tim.example.com', { inReplyTo: to }) }) as FeedItem
   const hostMetas = (web: ReturnType<typeof createWeb>) => web.requests.filter(r => r.url.endsWith('host-meta.json')).map(r => new URL(r.url).host)
 
@@ -217,7 +217,7 @@ describe('the mention endpoint of a feed (RFC-11 "In the feed")', () => {
     expect(web.received(hostMeta)).toEqual([])
   })
 
-  it('applies also to a feed that takes RFC-4 submissions, e.g. a blog with comments', async () => {
+  it('applies also to a feed that takes submissions, e.g. a blog with comments', async () => {
     const web = createWeb()
     const endpoint = 'https://bob.example/pups/mention'
     web.routes.set(endpoint, () => new Response(null, { status: 202 }))
@@ -232,7 +232,7 @@ describe('the mention endpoint of a feed (RFC-11 "In the feed")', () => {
     expect(web.received(endpoint)).toHaveLength(2)
   })
 
-  it('takes the endpoint of an item in an RFC-13 archive from its feed file', async () => {
+  it('takes the endpoint of an item in a JSON Feed archive from its feed file', async () => {
     const web = createWeb()
     const endpoint = 'https://bob.example/pups/mention'
     web.routes.set(endpoint, () => new Response(null, { status: 202 }))
@@ -281,7 +281,7 @@ describe('the mention endpoint of a feed (RFC-11 "In the feed")', () => {
   })
 })
 
-describe('RFC-4 submissions', () => {
+describe('submissions', () => {
   it('submits to the endpoint in _submissions, and reads the status page', async () => {
     const web = createWeb()
     const endpoint = 'https://rm.example/groups/g/mention'
@@ -294,7 +294,7 @@ describe('RFC-4 submissions', () => {
     expect(await m.submissionStatus(result.statusUrl!)).toEqual({ status: 'success', pubUrl: 'https://rm.example/c.json#g1-x' })
   })
 
-  it('reports RFC-4 failures, and refuses feeds without _submissions', async () => {
+  it('reports Feed Submissions failures, and refuses feeds without _submissions', async () => {
     const web = createWeb()
     web.feed('https://rm.example/closed.json', [{ id: 'g1', content_text: 'Hi' }], { _submissions: { url: 'https://rm.example/m', republish: 'no' } })
     web.routes.set('https://rm.example/m', () => web.json({ error: 'comments-disabled', message: 'This feed accepts no comments' }, 400))
@@ -305,7 +305,7 @@ describe('RFC-4 submissions', () => {
     expect(isPupsError(error, 'unsupported')).toBe(true)
   })
 
-  it('takes the _submissions of an RFC-7 archive from its feed file', async () => {
+  it('takes the _submissions of a PUPS Feeds archive from its feed file', async () => {
     const web = createWeb()
     web.feed('https://bob.example/feed.json', [], { _submissions: { url: 'https://bob.example/pups/comments', republish: 'no' } })
     web.feed('https://bob.example/feed/feed.000000.json', [{ id: 'b1', content_text: 'Old' }], { _archive: { updates_url: 'https://bob.example/feed.json' }, _submissions: { url: 'https://stale.example/m' } })
@@ -359,7 +359,7 @@ describe('feeds that send mentions', () => {
     expect([web.received(a).length, web.received(b).length]).toEqual([2, 2])
   })
 
-  it('sends again on request, and submits replies to RFC-4 feeds', async () => {
+  it('sends again on request, and submits replies to Feed Submissions feeds', async () => {
     const { web, feed } = await connect()
     const a = web.receiver('a.example')
     const endpoint = 'https://rm.example/m'

@@ -12,7 +12,7 @@ interface FileType {
 const type = (served: string, accepted: string[] = [served], text = false): FileType => ({ served, accepted, text })
 const text = (served: string, accepted?: string[]) => type(served, accepted, true)
 
-/** The extension allowlist of RFC-6 ("File types"). The extension decides the type. */
+/** The extension allowlist of PUPS ("File types"). The extension decides the type. */
 export const fileTypes: Readonly<Record<string, FileType>> = {
   json: text('application/json', ['application/json', 'application/feed+json']),
   xml: text('application/xml', ['application/xml', 'text/xml', 'application/rss+xml', 'application/atom+xml']),
@@ -37,7 +37,7 @@ export const fileTypes: Readonly<Record<string, FileType>> = {
 }
 
 /**
- * Extensions that are never accepted, anywhere in a file name (RFC-6 "Never accepted, anywhere").
+ * Extensions that are never accepted, anywhere in a file name (PUPS "Never accepted, anywhere").
  * The allowlist already excludes them; this list gives clear error messages and catches `feed.php.json`.
  */
 export const blockedExtensions: ReadonlySet<string> = new Set([
@@ -58,11 +58,11 @@ export function fileTypeOf(path: string): FileType & { extension: string } {
   // Apache's mod_mime treats every dot-separated part after the first as an extension.
   const extensions = name.toLowerCase().split('.').slice(1)
   const blocked = extensions.find(e => blockedExtensions.has(e))
-  if (blocked) throw new PupsError('unsupported_type', `"${name}": files with ".${blocked}" in their name are never accepted (RFC-6, File types).`)
+  if (blocked) throw new PupsError('unsupported_type', `"${name}": files with ".${blocked}" in their name are never accepted (PUPS, File types).`)
   const extension = extensions.at(-1)
   const fileType = extension ? fileTypes[extension] : undefined
   if (!extension || !fileType)
-    throw new PupsError('unsupported_type', `"${name}": ${extension ? `".${extension}" is not` : 'a file without extension is not'} an allowed file type. Allowed: ${Object.keys(fileTypes).map(e => `.${e}`).join(', ')} (RFC-6, File types).`)
+    throw new PupsError('unsupported_type', `"${name}": ${extension ? `".${extension}" is not` : 'a file without extension is not'} an allowed file type. Allowed: ${Object.keys(fileTypes).map(e => `.${e}`).join(', ')} (PUPS, File types).`)
   return { ...fileType, extension }
 }
 
@@ -75,6 +75,6 @@ export function uploadContentType(path: string, requested?: string): string {
   const fileType = fileTypeOf(path)
   const chosen = requested ? essence(requested) : fileType.served
   if (!fileType.accepted.includes(chosen))
-    throw new PupsError('unsupported_type', `Content-Type "${chosen}" is not accepted for ".${fileType.extension}" files. Accepted: ${fileType.accepted.join(', ')} (RFC-6, File types).`)
+    throw new PupsError('unsupported_type', `Content-Type "${chosen}" is not accepted for ".${fileType.extension}" files. Accepted: ${fileType.accepted.join(', ')} (PUPS, File types).`)
   return fileType.text ? `${chosen}; charset=utf-8` : chosen
 }

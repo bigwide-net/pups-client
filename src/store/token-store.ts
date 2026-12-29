@@ -19,11 +19,11 @@ export interface SessionRecord {
   createdAt: number
   /** Updated at login and at every refresh. */
   lastUsedAt: number
-  /** Read tokens (RFC-10) by origin, reused for the fetches of personal feeds there. */
+  /** Read tokens (Identity Tokens) by origin, reused for the fetches of personal feeds there. */
   readTokens?: Record<string, ReadTokenRecord>
 }
 
-/** A stored read token (RFC-10 "Read tokens"). Times in milliseconds since the epoch. */
+/** A stored read token (Identity Tokens "Read tokens"). Times in milliseconds since the epoch. */
 export interface ReadTokenRecord {
   token: string
   /** When the token expires, from `expires_in`. */

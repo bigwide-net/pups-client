@@ -5,7 +5,7 @@ import { controlChars } from './util.js'
 const maxPathBytes = 512
 
 const invalid = (path: string, reason: string) =>
-  new PupsError('invalid_path', `Invalid path "${path}": ${reason} (RFC-6, Paths).`)
+  new PupsError('invalid_path', `Invalid path "${path}": ${reason} (PUPS, Paths).`)
 
 /**
  * Turns a path as apps pass it into an absolute path below `storage_base`.
@@ -18,7 +18,7 @@ const isDeclaredWellKnownFile = (path: string, wellKnownPaths: readonly WellKnow
   path.startsWith('/.well-known/') && wellKnownPaths.some(w => w.path == path)
 
 /**
- * Applies the path rules of RFC-6 to an absolute, unencoded path. The server applies them too, and stays
+ * Applies the path rules of PUPS to an absolute, unencoded path. The server applies them too, and stays
  * authoritative; checking here gives immediate, explained errors. Rejecting dot segments here also means that
  * the URL the library sends always names exactly this path, because nothing is left for `fetch` to resolve.
  * @throws {PupsError} `invalid_path`
@@ -65,23 +65,23 @@ export function wellKnownEntryFor(path: string, wellKnownPaths: readonly WellKno
 }
 
 /**
- * Whether an absolute path is in a private area (RFC-6 "Private areas"): `/pups/private/…`, or the `private/`
+ * Whether an absolute path is in a private area (PUPS "Private areas"): `/pups/private/…`, or the `private/`
  * folder of an app's own directory, `/appdata/<client-host>/private/…`. Private files are read only with a token
  * whose scope covers them, and have no public URL. Case-insensitive, like the servers, whose disk may be.
  */
 export const isPrivate = (path: string) => /^\/(pups\/private\/|appdata\/[^/]+\/private\/[^/])/i.test(path)
 
-/** The URL where `path` is written (RFC-6 "Upload API"). */
+/** The URL where `path` is written (PUPS "Upload API"). */
 export const storageUrl = (server: PupsServer, path: string) => server.storageBase + encodePath(path).slice(1)
 
 /**
- * The URL where readers find `path` (RFC-6 "Public URLs"): `public_base` + path, or, for a file under a
+ * The URL where readers find `path` (PUPS "Public URLs"): `public_base` + path, or, for a file under a
  * well-known entry with a `url`, that `url` plus the rest of the path.
  * @throws {PupsError} `invalid_path` for a private file, which has no public URL.
  */
 export function publicUrl(server: PupsServer, path: string): string {
   if (isPrivate(path))
-    throw new PupsError('invalid_path', `${path} is private and has no public URL. Read it with get() (RFC-6, Private areas).`)
+    throw new PupsError('invalid_path', `${path} is private and has no public URL. Read it with get() (PUPS, Private areas).`)
   const entry = wellKnownEntryFor(path, server.wellKnownPaths)
   if (entry?.url) return entry.url + encodePath(path.slice(entry.path.length))
   return server.publicBase + encodePath(path).slice(1)

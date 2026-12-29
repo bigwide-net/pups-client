@@ -79,7 +79,7 @@ describe('comments', () => {
       _source: { about: expect.any(String), accounts: { socialspec: '@tim.example.com' } },
       items: [result.item],
     })
-    // inReplyTo names the target's feed, with the title read from it (RFC-1).
+    // inReplyTo names the target's feed, with the title read from it (JSON Feed Source).
     expect(result.item).toMatchObject({ content_text: 'Agreed, but discovery is hard.', _source: {
       inReplyTo: { value: `${group}#a8Kd03XpQz`, feedUrl: group, feedTitle: 'Group' }, markdown: 'Agreed, but discovery is hard.' } })
     expect(result.item.id).toMatch(/^[A-Za-z0-9_-]{16}$/)
@@ -111,7 +111,7 @@ describe('comments', () => {
     expect(received.map(([source, target]) => [source, target])).toEqual([[posted.source, `${group}#a8Kd03XpQz`], [posted.source, `${group}#a8Kd03XpQz`]])
   })
 
-  it('are deleted from their file, which stays when it is empty (RFC-4: a 404 deletes nothing), and the deletion is submitted', async () => {
+  it('are deleted from their file, which stays when it is empty (Feed Submissions: a 404 deletes nothing), and the deletion is submitted', async () => {
     const { session, received, read } = await connect()
     const a = await session.comments.post({ target: `${group}#a8Kd03XpQz`, content_text: 'A' })
     const b = await session.comments.post({ target: `${group}#a8Kd03XpQz`, content_text: 'B' }, { submit: false })

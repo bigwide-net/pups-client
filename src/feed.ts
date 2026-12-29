@@ -8,27 +8,27 @@ import type { Scope } from './scopes.js'
 import type { Body, PupsSession } from './session.js'
 import { isObject, randomString, replyTarget } from './util.js'
 
-/** The link relation that registers a feed in `host-meta.json` (RFC-7). A placeholder in RFC-7. */
+/** The link relation that registers a feed in `host-meta.json` (PUPS Feeds). A placeholder in PUPS Feeds. */
 export const FEED_REL = 'https://bigwide.net/ns/feed'
 
 /**
  * The site property in `host-meta.json` with the URL template of the pages that show single posts, e.g.
- * `https://tim.example/p/{feed}/post/{index}` (RFC-6 "Post URLs"). The server fills it into new posts.
+ * `https://tim.example/p/{feed}/post/{index}` (PUPS "Post URLs"). The server fills it into new posts.
  */
 export const POST_URL_TEMPLATE = 'https://bigwide.net/ns/post-url-template'
 
-/** The `about` of the `_pups` object: RFC-7. Not its final location; readers must not rely on it. */
-export const PUPS_FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
+/** The `about` of the `_pups` object: PUPS Feeds. Not its final location; readers must not rely on it. */
+export const PUPS_FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md'
 
-/** The `about` of the `_archive` object: RFC-13 (JSON Feed Archives). Not its final location either. */
-export const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md'
+/** The `about` of the `_archive` object: JSON Feed Archives. Not its final location either. */
+export const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md'
 
-const RFC1_URL = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
-const RFC4_URL = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md'
+const JSON_FEED_SOURCE_URL = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
+const FEED_SUBMISSIONS_URL = 'https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md'
 const JSON_FEED_VERSION = 'https://jsonfeed.org/version/1.1'
 const FEED_CONTENT_TYPE = 'application/feed+json'
 
-/** Feed names (RFC-7 "Named feeds"): 1 to 40 lowercase letters, digits and `-`, not starting or ending with `-`. */
+/** Feed names (PUPS Feeds "Named feeds"): 1 to 40 lowercase letters, digits and `-`, not starting or ending with `-`. */
 const feedNamePattern = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 
 /** The main feed's media directories in `/feed/`. */
@@ -37,7 +37,7 @@ const mainMediaFolders = ['images', 'media']
 /** Names in `/feed/` that belong to the main feed, its media and comment feeds, and therefore can't be feed names. */
 const reservedNames = [...mainMediaFolders, 'comments']
 
-/** Top-level fields that are fixed or managed by RFC-7, and can't be set through `create()` or `updateSettings()`. */
+/** Top-level fields that are fixed or managed by PUPS Feeds, and can't be set through `create()` or `updateSettings()`. */
 const reservedFields = new Set(['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', 'hubs', '_pups', '_archive', 'icon', 'favicon'])
 
 export interface FeedAuthor {
@@ -73,26 +73,26 @@ export interface FeedItem {
   tags?: string[]
   language?: string
   attachments?: FeedAttachment[]
-  /** The item's `_archive` object, with its index (RFC-13 "Indexes"). */
+  /** The item's `_archive` object, with its index (JSON Feed Archives "Indexes"). */
   _archive?: ItemArchive
   [field: string]: unknown
 }
 
-/** The `_archive` object of an item (RFC-13). */
+/** The `_archive` object of an item (JSON Feed Archives). */
 export interface ItemArchive {
-  /** The item's index: 0 for a feed's first item, then counting up; never changed, never used again (RFC-13 "Indexes"). */
+  /** The item's index: 0 for a feed's first item, then counting up; never changed, never used again (JSON Feed Archives "Indexes"). */
   index?: number
   [field: string]: unknown
 }
 
-/** The `_pups` object of a feed file or archive: the marker of RFC-7. */
+/** The `_pups` object of a feed file or archive: the marker of PUPS Feeds. */
 export interface PupsMarker {
   about?: string
   pupsControlled?: boolean
   [field: string]: unknown
 }
 
-/** The `_archive` object of a feed file or archive (RFC-13). The server writes it. */
+/** The `_archive` object of a feed file or archive (JSON Feed Archives). The server writes it. */
 export interface ArchiveFields {
   about?: string
   /** In the feed file: the public URL of the newest archive. */
@@ -105,7 +105,7 @@ export interface ArchiveFields {
   updates_url?: string
   /** In an archive: its number, from 0 for the oldest. */
   number?: number
-  /** In the newest archive: the index the next new item gets (RFC-13 "Indexes"). */
+  /** In the newest archive: the index the next new item gets (JSON Feed Archives "Indexes"). */
   next_index?: number
   [field: string]: unknown
 }
@@ -132,8 +132,8 @@ export interface FeedDocument {
 }
 
 /**
- * The fields of a feed that belong to the owner (RFC-7 "Fields"). Extensions such as `_podcast` (RFC-3) or
- * `_source` (RFC-1) are allowed too. Icons are set with `setIcon()` and `setFavicon()`.
+ * The fields of a feed that belong to the owner (PUPS Feeds "Fields"). Extensions such as `_podcast` (JSON Feed
+ * Podcasts) or `_source` (JSON Feed Source) are allowed too. Icons are set with `setIcon()` and `setFavicon()`.
  */
 export interface FeedSettings {
   title?: string
@@ -145,9 +145,9 @@ export interface FeedSettings {
 }
 
 /**
- * The rules for comments of RFC-4 "Policies". Missing rules have RFC-4's defaults; servers may add others. The PUPS
- * server's receiver enforces `title`, `minLength`, `maxLength`, `requireSocialSpec`, `allowEdit`, `allowDelete`,
- * `commentLimit` and `maxDepth` (at most 10).
+ * The rules for comments of Feed Submissions "Policies". Missing rules have Feed Submissions' defaults; servers may add
+ * others. The PUPS server's receiver enforces `title`, `minLength`, `maxLength`, `requireSocialSpec`, `allowEdit`,
+ * `allowDelete`, `commentLimit` and `maxDepth` (at most 10).
  */
 export interface CommentPolicy {
   title?: 'required' | 'allowed' | 'none'
@@ -156,15 +156,15 @@ export interface CommentPolicy {
   requireSocialSpec?: boolean
   allowEdit?: boolean
   allowDelete?: boolean
-  /** The comments a post may have, on all levels (RFC-4 default 1000). */
+  /** The comments a post may have, on all levels (Feed Submissions default 1000). */
   commentLimit?: number
-  /** How deep replies are nested: 1 allows comments on posts only, 2 also replies to them (RFC-4 default 5). */
+  /** How deep replies are nested: 1 allows comments on posts only, 2 also replies to them (Feed Submissions default 5). */
   maxDepth?: number
   [rule: string]: unknown
 }
 
 /**
- * Whether a feed accepts comments (RFC-4 `_submissions`): `pups` through the PUPS server's receiver, `other`
+ * Whether a feed accepts comments (Feed Submissions `_submissions`): `pups` through the PUPS server's receiver, `other`
  * through another service, such as an rssmention server, or `off`.
  */
 export type CommentsState = 'pups' | 'other' | 'off'
@@ -174,7 +174,7 @@ export type FeedSettingsChanges = { [K in keyof FeedSettings]?: FeedSettings[K] 
 
 /**
  * An image, audio or video file to upload: a `Blob` (or `File`) with a type or name, or a body with its type or
- * extension. The extension must be on the RFC-6 allowlist.
+ * extension. The extension must be on the PUPS allowlist.
  */
 export type MediaInput = Blob | { body: Body; type?: string; extension?: string }
 
@@ -195,8 +195,8 @@ export interface PostInput {
   content_html?: string
   content_text?: string
   /**
-   * The text as Markdown, stored in `_source.markdown` (RFC-1). If neither `content_html` nor `content_text` is
-   * given, the Markdown is also used as `content_text`, since JSON Feed requires one of them.
+   * The text as Markdown, stored in `_source.markdown` (JSON Feed Source). If neither `content_html` nor `content_text`
+   * is given, the Markdown is also used as `content_text`, since JSON Feed requires one of them.
    */
   markdown?: string
   summary?: string
@@ -218,17 +218,18 @@ export type PostChanges = { [K in Exclude<keyof PostInput, 'id'>]?: PostInput[K]
 
 export interface PostResult {
   id: string
-  /** The item's index (RFC-13 "Indexes"). */
+  /** The item's index (JSON Feed Archives "Indexes"). */
   index?: number
   /** The item as stored. */
   item: FeedItem
   /**
-   * The item's address: the URL of its archive plus `#<id>` (RFC-13 "Items"). Items never leave their archive, so it
-   * never changes; use it e.g. as the `source` of an RFC-4 webmention. The post's page, if it has one, is `item.url`.
+   * The item's address: the URL of its archive plus `#<id>` (JSON Feed Archives "Items"). Items never leave their
+   * archive, so it never changes; use it e.g. as the `source` of a Feed Submissions webmention. The post's page, if it
+   * has one, is `item.url`.
    */
   url: string
   /**
-   * With the option `mentions`: the RFC-11 mentions, sent once the post is visible at its public URL. Never
+   * With the option `mentions`: the mentions, sent once the post is visible at its public URL. Never
    * rejects. Missing if the post names and answers no one.
    */
   mentions?: Promise<MentionReport[]>
@@ -248,7 +249,7 @@ export type FeedState =
   | { status: 'missing' }
   /** A feed kept by the PUPS server, ready to write. */
   | { status: 'pups'; feed: FeedDocument; etag: string }
-  /** A JSON Feed without `_pups.pupsControlled`: maintained by other means, and never written (RFC-7). */
+  /** A JSON Feed without `_pups.pupsControlled`: maintained by other means, and never written (PUPS Feeds). */
   | { status: 'foreign'; feed: FeedDocument }
   /** The file exists but is not a JSON Feed. */
   | { status: 'invalid' }
@@ -257,7 +258,7 @@ export interface FeedOptions {
   /** How often a change of the feed's settings is repeated when someone changed the feed in between. Default 8. */
   maxAttempts?: number
   /**
-   * Whether to send RFC-11 mentions after `addPost()`, `editPost()` and `deletePost()`: to the domains a post names
+   * Whether to send mentions after `addPost()`, `editPost()` and `deletePost()`: to the domains a post names
    * (`@tim.example.com`) and to the author of the item it answers, unless that item says `notifyReplies: false`.
    * `true` uses `session.mentions`. Default false.
    * Each write can decide otherwise with its own option `mentions`, e.g. with the accounts the author confirmed.
@@ -270,16 +271,16 @@ export interface FeedLink {
   /** The public URL of the feed file. */
   url: string
   type?: string
-  /** The access level the link announces (RFC-10), `public` unless it says otherwise. */
+  /** The access level the link announces (Restricted Feeds), `public` unless it says otherwise. */
   access: AccessLevel
-  /** Set if the feed is a main or named feed on this PUPS server, in the layout of RFC-7. */
+  /** Set if the feed is a main or named feed on this PUPS server, in the layout of PUPS Feeds. */
   feed?: PupsFeed
 }
 
 type Signal = { signal?: AbortSignal }
 
 /**
- * Which RFC-11 mentions a write sends: `true` all of them, `false` none, or a list from `planMentions()`, e.g. the
+ * Which mentions a write sends: `true` all of them, `false` none, or a list from `planMentions()`, e.g. the
  * accounts the author confirmed. Default: the feed's option `mentions`.
  */
 export type MentionChoice = boolean | PlannedMention[]
@@ -291,13 +292,13 @@ interface Loaded {
   etag: string
 }
 
-/** The server's answer to a POST of an item (RFC-7 "Posting items"). */
+/** The server's answer to a POST of an item (PUPS Feeds "Posting items"). */
 interface Posted {
   item: FeedItem
   address: string
 }
 
-/** The scopes an app needs to write a feed: the feed file and the feed directory (RFC-7 "Server requirements"). */
+/** The scopes an app needs to write a feed: the feed file and the feed directory (PUPS Feeds "Server requirements"). */
 export function feedScopes(name?: string): Scope[] {
   const { path, directory } = feedPaths(name)
   return [`write:${path}`, `write:${directory}`]
@@ -306,9 +307,9 @@ export function feedScopes(name?: string): Scope[] {
 function feedPaths(name?: string): { path: `/${string}`; directory: `/${string}` } {
   if (name === undefined) return { path: '/feed.json', directory: '/feed/' }
   if (!feedNamePattern.test(name))
-    throw new PupsError('invalid_request', `"${name}" is not a valid feed name: use 1 to 40 lowercase letters, digits and "-", not starting or ending with "-" (RFC-7, Named feeds).`)
+    throw new PupsError('invalid_request', `"${name}" is not a valid feed name: use 1 to 40 lowercase letters, digits and "-", not starting or ending with "-" (PUPS Feeds, Named feeds).`)
   if (reservedNames.includes(name))
-    throw new PupsError('invalid_request', `"${name}" can't be a feed name: /feed/${name}/ and its files belong to the main feed (RFC-7, Named feeds).`)
+    throw new PupsError('invalid_request', `"${name}" can't be a feed name: /feed/${name}/ and its files belong to the main feed (PUPS Feeds, Named feeds).`)
   return { path: `/feed/${name}.json`, directory: `/feed/${name}/` }
 }
 
@@ -319,7 +320,7 @@ const isFeedDocument = (value: unknown): value is FeedDocument =>
 const isControlled = (doc: FeedDocument) => doc._pups?.pupsControlled === true
 
 const notControlled = (path: string) =>
-  new PupsError('not_pups_controlled', `${path} is not kept by PUPS: it has no "_pups": { "pupsControlled": true }. It is never written; the owner can hand it over by adding that marker (RFC-7, The _pups object).`)
+  new PupsError('not_pups_controlled', `${path} is not kept by PUPS: it has no "_pups": { "pupsControlled": true }. It is never written; the owner can hand it over by adding that marker (PUPS Feeds, The _pups object).`)
 
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
 
@@ -329,7 +330,7 @@ const serialize = (doc: FeedDocument) => JSON.stringify(doc, null, 2)
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
-/** The index of an item (RFC-13 "Indexes"), or undefined if it has none. */
+/** The index of an item (JSON Feed Archives "Indexes"), or undefined if it has none. */
 export function itemIndex(item: FeedItem): number | undefined {
   const index = isObject(item._archive) ? item._archive.index : undefined
   return typeof index == 'number' && Number.isSafeInteger(index) && index >= 0 ? index : undefined
@@ -352,7 +353,7 @@ function extensionForType(type: string): string | undefined {
 /** The answer to a POST of an item, checked. */
 function posted(body: unknown, path: string): Posted {
   if (!isObject(body) || !isObject(body.item) || typeof body.item.id != 'string' || typeof body.address != 'string')
-    throw new PupsError('server_error', `The server's answer to the POST to ${path} has no item and address (RFC-7, Posting items).`)
+    throw new PupsError('server_error', `The server's answer to the POST to ${path} has no item and address (PUPS Feeds, Posting items).`)
   return { item: body.item as FeedItem, address: body.address }
 }
 
@@ -360,15 +361,15 @@ function posted(body: unknown, path: string): Posted {
 const fileOf = (address: string) => address.split('#')[0]!
 
 /**
- * A feed on the owner's domain, kept by the PUPS server according to RFC-7: the main feed `/feed.json`, or a named
+ * A feed on the owner's domain, kept by the PUPS server according to PUPS Feeds: the main feed `/feed.json`, or a named
  * feed `/feed/<name>.json`, each with its feed directory for archives, icons and media: `/feed/`, or `/feed/<name>/`.
  * The main feed keeps its media in `/feed/images/` and `/feed/media/`, since the rest of `/feed/` belongs to the
  * named feeds.
  *
  * Get one from `session.feed()` or `session.feed('photos')`. The session needs the feed's scopes, see
  * {@link feedScopes}. Posts are sent to the server one at a time, which gives them their index and puts them into
- * the archives (RFC-13); changes of the feed's settings are read-modify-write cycles with ETags, repeated when
- * another app wrote in between.
+ * the archives (JSON Feed Archives); changes of the feed's settings are read-modify-write cycles with ETags, repeated
+ * when another app wrote in between.
  */
 export class PupsFeed {
   /** The name of a named feed; undefined for the main feed. */
@@ -420,8 +421,8 @@ export class PupsFeed {
   }
 
   /**
-   * Sets up a new feed (RFC-7 "Setting up a feed"): uploads the icons, writes the feed file with the `_pups` marker,
-   * and registers the feed in `host-meta.json` (unless `register` is false). The server sets the fixed fields.
+   * Sets up a new feed (PUPS Feeds "Setting up a feed"): uploads the icons, writes the feed file with the `_pups`
+   * marker, and registers the feed in `host-meta.json` (unless `register` is false). The server sets the fixed fields.
    * @returns `registered`: false if the feed couldn't be registered; call `register()` again later, or tell the owner
    *   to add the link to `host-meta.json` by hand.
    * @throws {PupsError} `precondition_failed` if the feed file exists already; `insufficient_scope`; `unsupported` if
@@ -468,7 +469,7 @@ export class PupsFeed {
   }
 
   /**
-   * Registers the feed in `host-meta.json` (RFC-7 "Registering feeds"), unless a link with the feed relation and
+   * Registers the feed in `host-meta.json` (PUPS Feeds "Registering feeds"), unless a link with the feed relation and
    * this feed's URL exists already.
    * @returns false if the server has no host-meta endpoint, or doesn't allow the feed relation for this path.
    */
@@ -482,7 +483,7 @@ export class PupsFeed {
   }
 
   /**
-   * Changes the owner's fields of the feed (RFC-7 "Editing a feed"): a value sets a field, `null` removes it.
+   * Changes the owner's fields of the feed (PUPS Feeds "Editing a feed"): a value sets a field, `null` removes it.
    * @returns the feed as written.
    */
   async updateSettings(changes: FeedSettingsChanges, options: Signal = {}): Promise<FeedDocument> {
@@ -509,7 +510,7 @@ export class PupsFeed {
     return this.#setImage('favicon', media, options.signal)
   }
 
-  /** Whether the PUPS server can receive comments on the feed's posts (`comment_endpoint`, RFC-6 "Built-in receiver"). */
+  /** Whether the PUPS server can receive comments on the feed's posts (`comment_endpoint`, PUPS "Built-in receiver"). */
   get commentsAvailable(): boolean {
     return !!this.#session.server.commentEndpoint
   }
@@ -524,22 +525,22 @@ export class PupsFeed {
 
   /**
    * Lets readers comment on the feed's posts through the PUPS server, which puts the comments into the owner's inbox
-   * (RFC-6 "Built-in receiver"). The owner approves them there, and the server publishes them in a comment feed per
-   * post, which the post's `_source.comments` names (RFC-7 "Publishing comments"): in full, or with
+   * (PUPS "Built-in receiver"). The owner approves them there, and the server publishes them in a comment feed per
+   * post, which the post's `_source.comments` names (PUPS Feeds "Publishing comments"): in full, or with
    * `republish: 'summary'` as an abstract of 150 characters that links to the comment (which then needs a `url`). With
-   * `republish: 'no'`, the owner only reads them. Writes RFC-4 `_submissions` into the feed file, with
-   * `comment_endpoint` as `url`, the comments policy (RFC-4's defaults for `title`, `minLength`, `maxLength` and
-   * `maxDepth`, 5 levels of replies, overridden by `policy`) and `republish`, by default `full`. Replies to comments
-   * go into comment feeds of their own, which the comment's `_source.comments` names. Replaces the `_submissions` of another
-   * service; check `comments()` first and ask the owner. Single posts are closed with
-   * `_commenting: { allowComments: false }` (RFC-4).
+   * `republish: 'no'`, the owner only reads them. Writes Feed Submissions `_submissions` into the feed file, with
+   * `comment_endpoint` as `url`, the comments policy (Feed Submissions' defaults for `title`, `minLength`, `maxLength`
+   * and `maxDepth`, 5 levels of replies, overridden by `policy`) and `republish`, by default `full`. Replies to
+   * comments go into comment feeds of their own, which the comment's `_source.comments` names. Replaces the
+   * `_submissions` of another service; check `comments()` first and ask the owner. Single posts are closed with
+   * `_commenting: { allowComments: false }` (Feed Submissions).
    * @throws {PupsError} `unsupported` if the server has no `comment_endpoint`.
    */
   async enableComments(settings: { policy?: CommentPolicy; tos?: string; republish?: 'full' | 'summary' | 'no' } = {}, options: Signal = {}): Promise<FeedDocument> {
     const url = this.#session.server.commentEndpoint
-    if (!url) throw new PupsError('unsupported', 'This PUPS server doesn\'t receive comments: its configuration has no comment_endpoint (RFC-6, Built-in receiver).')
+    if (!url) throw new PupsError('unsupported', 'This PUPS server doesn\'t receive comments: its configuration has no comment_endpoint (PUPS, Built-in receiver).')
     return this.#setSubmissions({
-      about: RFC4_URL,
+      about: FEED_SUBMISSIONS_URL,
       url,
       ...settings.tos ? { tos: settings.tos } : {},
       policies: { comments: { title: 'none', minLength: 2, maxLength: 2000, maxDepth: 5, ...settings.policy } },
@@ -568,20 +569,20 @@ export class PupsFeed {
     const { type } = this.#mediaType(media)
     const folder = (options.folder ?? (type.startsWith('image/') ? 'images' : 'media')).replace(/^\/+|\/+$/g, '')
     if (folder == 'images/icons' || folder.startsWith('images/icons/'))
-      throw new PupsError('invalid_request', `${this.directory}images/icons/ is reserved for the feed's icons (RFC-7, Icons).`)
+      throw new PupsError('invalid_request', `${this.directory}images/icons/ is reserved for the feed's icons (PUPS Feeds, Icons).`)
     if (folder.split('/')[0] == 'comments')
-      throw new PupsError('invalid_request', `${this.directory}comments/ is reserved for the comment feeds that the server writes (RFC-7, Publishing comments).`)
+      throw new PupsError('invalid_request', `${this.directory}comments/ is reserved for the comment feeds that the server writes (PUPS Feeds, Publishing comments).`)
     if (this.name === undefined && !mainMediaFolders.includes(folder.split('/')[0]!))
-      throw new PupsError('invalid_request', `The main feed's media go into /feed/images/ or /feed/media/; the rest of /feed/ belongs to named feeds (RFC-7, Items).`)
+      throw new PupsError('invalid_request', `The main feed's media go into /feed/images/ or /feed/media/; the rest of /feed/ belongs to named feeds (PUPS Feeds, Items).`)
     return this.#upload(media, `${folder}/${new Date().getUTCFullYear()}/`, options.signal)
   }
 
   /**
-   * Adds a post (RFC-7 "Posting items"): sends it to the server, which gives it its index, puts it into the newest
+   * Adds a post (PUPS Feeds "Posting items"): sends it to the server, which gives it its index, puts it into the newest
    * archive and at the top of the feed file, and, if the site declares a post URL template, gives it the `url` of
    * its page. Upload media with `uploadMedia()` before posting.
    * With the option `mentions`, the domains the post names and the author of the item it answers are notified
-   * (RFC-11) once the post is visible; see `PostResult.mentions`.
+   * (Mentions) once the post is visible; see `PostResult.mentions`.
    * @returns the post as stored, with `url`: its address, which never changes. The post's page, if it has one, is
    *   `item.url`.
    * @throws {PupsError} `not_found` if the feed doesn't exist; `not_pups_controlled`; `unsupported` if the server
@@ -623,10 +624,10 @@ export class PupsFeed {
   }
 
   /**
-   * Edits a post (RFC-7 "Posting items"): reads it from its archive, applies `changes`, and sends it to the server,
-   * which replaces it in its archive and in the feed file and sets `date_modified`. `changes` is either an object (a
-   * value sets a field, `null` removes it), or a function that gets a copy of the item and returns the new item, or
-   * `undefined` to leave it unchanged. The post keeps its id and index.
+   * Edits a post (PUPS Feeds "Posting items"): reads it from its archive, applies `changes`, and sends it to the
+   * server, which replaces it in its archive and in the feed file and sets `date_modified`. `changes` is either an
+   * object (a value sets a field, `null` removes it), or a function that gets a copy of the item and returns the new
+   * item, or `undefined` to leave it unchanged. The post keeps its id and index.
    *
    * Apps should edit posts only when the owner asks them to, whichever app created them. With the option
    * `mentions`, everyone the old or the new version mentions is notified.
@@ -639,15 +640,15 @@ export class PupsFeed {
     const old = current.item
     const changed = typeof changes == 'function' ? await changes(clone(old)) : this.#applyChanges(clone(old), changes)
     if (!changed) return current
-    // The index names the post for the server (RFC-7 "Posting items"), and never changes.
+    // The index names the post for the server (PUPS Feeds "Posting items"), and never changes.
     const { _pups: _marker, ...rest } = changed
     const { item, address } = await this.#post({ ...rest, id, _archive: { ...isObject(rest._archive) ? rest._archive : {}, ...old._archive } }, signal)
     return this.#withMentions(options.mentions, this.#result(item, address), fileOf(address), item, old, found => found?.date_modified == item.date_modified)
   }
 
   /**
-   * Deletes a post (RFC-7 "Posting items"): the server removes it from its archive and from the feed file, which it
-   * fills up again from the archives. With `deleteMedia`, it also deletes the files in the feed directory that the
+   * Deletes a post (PUPS Feeds "Posting items"): the server removes it from its archive and from the feed file, which
+   * it fills up again from the archives. With `deleteMedia`, it also deletes the files in the feed directory that the
    * post references and no other post does; this reads all archives.
    * @returns the deleted item, and the public URLs of the deleted media files.
    * @throws {PupsError} `not_found`
@@ -671,7 +672,7 @@ export class PupsFeed {
   }
 
   /**
-   * Sends the RFC-11 mentions of a post now, e.g. to try again those that failed (see `Mentions.notifyAll()`). With
+   * Sends the mentions of a post now, e.g. to try again those that failed (see `Mentions.notifyAll()`). With
    * `previous`, the version before an edit, also to the accounts that one mentioned.
    * @throws {PupsError} `not_found`
    */
@@ -682,25 +683,25 @@ export class PupsFeed {
   }
 
   /**
-   * Submits a post that answers an item of an RFC-4 feed, e.g. a comment, to that feed's `_submissions.url`
-   * (RFC-4 "Submitting"): `source` is the post's address, `target` its `_source.inReplyTo`. Call it after `addPost()`
-   * or `editPost()`, also to submit an edit or a delete again. Show the target's terms of service and what its
-   * `republish` means before the first submission.
+   * Submits a post that answers an item of a Feed Submissions feed, e.g. a comment, to that feed's `_submissions.url`
+   * (Feed Submissions "Submitting"): `source` is the post's address, `target` its `_source.inReplyTo`. Call it after
+   * `addPost()` or `editPost()`, also to submit an edit or a delete again. Show the target's terms of service and what
+   * its `republish` means before the first submission.
    * @throws {PupsError} `not_found`; `invalid_request` if the post answers nothing; `unsupported` if the target
    *   feed takes no submissions.
-   * @deprecated Comments and group posts don't belong in a feed for readers (RFC-7 "Comment feeds"). Use
+   * @deprecated Comments and group posts don't belong in a feed for readers (PUPS Feeds "Comment feeds"). Use
    *   `session.comments.post()`, which keeps them in comment feeds in the app's directory.
    */
   async submit(id: string, options: Signal = {}): Promise<Submission> {
     const post = await this.getPost(id, options)
     if (!post) throw new PupsError('not_found', `The feed has no post with the id "${id}".`)
     const target = replyTarget(post.item)
-    if (!target) throw new PupsError('invalid_request', `The post "${id}" has no _source.inReplyTo, so it answers nothing (RFC-4).`)
+    if (!target) throw new PupsError('invalid_request', `The post "${id}" has no _source.inReplyTo, so it answers nothing (Feed Submissions).`)
     return this.#session.mentions.submit(post.url, target, options)
   }
 
   /**
-   * The RFC-11 mentions a post would send (see `Mentions.plan()`), e.g. to ask the author before posting:
+   * The mentions a post would send (see `Mentions.plan()`), e.g. to ask the author before posting:
    *
    * ```ts
    * const planned = await feed.planMentions(input)
@@ -718,14 +719,14 @@ export class PupsFeed {
     return this.#mentions ?? this.#session.mentions
   }
 
-  /** The result with the RFC-11 mentions of the post, if the write sends them (see `#sendMentions()`). */
+  /** The result with the mentions of the post, if the write sends them (see `#sendMentions()`). */
   #withMentions(choice: MentionChoice | undefined, result: PostResult, fileUrl: string, item: FeedItem, previous: FeedItem | undefined, ready: (item?: FeedItem) => boolean): PostResult {
     const mentions = this.#sendMentions(choice, fileUrl, item, previous, ready)
     return mentions ? { ...result, mentions } : result
   }
 
   /**
-   * Sends the RFC-11 mentions of a post in the background, once its file at `fileUrl` is in the state `ready` wants:
+   * Sends the mentions of a post in the background, once its file at `fileUrl` is in the state `ready` wants:
    * all, none, or the planned ones, as `choice` (default: the feed's option) says. Undefined if nothing is sent.
    */
   #sendMentions(choice: MentionChoice | undefined, fileUrl: string, item: FeedItem | undefined, previous: FeedItem | undefined, ready: (item?: FeedItem) => boolean): Promise<MentionReport[]> | undefined {
@@ -752,7 +753,7 @@ export class PupsFeed {
     const file = await this.#session.get(path, { signal })
     if (!file) return
     if (!file.etag)
-      throw new PupsError('server_error', `The server sends no ETag for ${path}, so it can't be changed safely. It must expose the ETag header to browsers (RFC-6, CORS).`)
+      throw new PupsError('server_error', `The server sends no ETag for ${path}, so it can't be changed safely. It must expose the ETag header to browsers (PUPS, CORS).`)
     let doc: unknown
     try {
       doc = await file.json()
@@ -793,7 +794,7 @@ export class PupsFeed {
 
   // Writing
 
-  /** Sends an item to the server (RFC-7 "Posting items"). */
+  /** Sends an item to the server (PUPS Feeds "Posting items"). */
   async #post(item: Record<string, unknown>, signal?: AbortSignal): Promise<Posted> {
     this.#checkKept()
     try {
@@ -849,7 +850,7 @@ export class PupsFeed {
     if (markdown !== undefined) this.#setMarkdown(item, markdown)
     if (item.content_html === undefined && item.content_text === undefined)
       throw new PupsError('invalid_request', 'A post needs content_html, content_text or markdown (JSON Feed requires content).')
-    // An item with an index names an existing item; the server gives new items theirs (RFC-7 "Posting items").
+    // An item with an index names an existing item; the server gives new items theirs (PUPS Feeds "Posting items").
     delete item._pups
     if (isObject(item._archive)) {
       const { index: _index, ...rest } = item._archive
@@ -879,10 +880,10 @@ export class PupsFeed {
     return item
   }
 
-  /** Stores Markdown in `_source.markdown` (RFC-1), with `content_text` as the fallback JSON Feed requires. */
+  /** Stores Markdown in `_source.markdown` (JSON Feed Source), with `content_text` as the fallback JSON Feed requires. */
   #setMarkdown(item: FeedItem, markdown: string) {
     const source = isObject(item._source) ? item._source : {}
-    item._source = { about: RFC1_URL, ...source, markdown }
+    item._source = { about: JSON_FEED_SOURCE_URL, ...source, markdown }
     if (item.content_html === undefined) item.content_text = markdown
   }
 
@@ -914,7 +915,7 @@ export class PupsFeed {
     const extension = (given?.extension ?? nameExtension ?? (type ? extensionForType(type) : undefined))?.toLowerCase().replace(/^\./, '')
     const fileType = extension ? fileTypes[extension] : undefined
     if (!extension || !fileType)
-      throw new PupsError('unsupported_type', `Can't tell the file type of the upload${extension ? ` (".${extension}" is not allowed)` : ''}. Pass a Blob with a type, or { body, type } or { body, extension } (RFC-6, File types).`)
+      throw new PupsError('unsupported_type', `Can't tell the file type of the upload${extension ? ` (".${extension}" is not allowed)` : ''}. Pass a Blob with a type, or { body, type } or { body, extension } (PUPS, File types).`)
     return { type: fileType.served, extension, body: blob ?? given!.body }
   }
 
@@ -961,24 +962,24 @@ export class PupsFeed {
     for (const key of Object.keys(settings))
       if (reservedFields.has(key))
         throw new PupsError('invalid_request', key == 'icon' || key == 'favicon'
-          ? `Set ${key} with ${key == 'icon' ? 'setIcon' : 'setFavicon'}(), which stores it in images/icons/ (RFC-7, Icons).`
-          : `"${key}" is fixed or managed by RFC-7 and can't be set.`)
+          ? `Set ${key} with ${key == 'icon' ? 'setIcon' : 'setFavicon'}(), which stores it in images/icons/ (PUPS Feeds, Icons).`
+          : `"${key}" is fixed or managed by PUPS Feeds and can't be set.`)
       else if (!['title', 'description', 'authors', 'language', 'expired'].includes(key) && !key.startsWith('_'))
         throw new PupsError('invalid_request', `"${key}" is not a feed field the owner can set. Use title, description, authors, language, expired or an extension starting with "_".`)
   }
 
   #checkKept() {
     if (!this.#session.server.keptFeeds)
-      throw new PupsError('unsupported', `This PUPS server doesn't keep feeds: its configuration has no "kept_feeds": true (RFC-7, Server requirements).`)
+      throw new PupsError('unsupported', `This PUPS server doesn't keep feeds: its configuration has no "kept_feeds": true (PUPS Feeds, Server requirements).`)
   }
 
   #checkWritable() {
     if (!this.writable)
-      throw new PupsError('insufficient_scope', `Writing ${this.path} needs the scopes ${this.scopes.join(' ')} (RFC-7, Server requirements).`)
+      throw new PupsError('insufficient_scope', `Writing ${this.path} needs the scopes ${this.scopes.join(' ')} (PUPS Feeds, Server requirements).`)
   }
 }
 
-/** The feeds registered in the owner's `host-meta.json` (RFC-7 "Registering feeds"). */
+/** The feeds registered in the owner's `host-meta.json` (PUPS Feeds "Registering feeds"). */
 export async function listFeeds(session: PupsSession, options: Signal & FeedOptions = {}): Promise<FeedLink[]> {
   const document = await session.hostMeta.get(options)
   const links = (document.links ?? []).filter(link => link.rel == FEED_REL && typeof link.href == 'string')

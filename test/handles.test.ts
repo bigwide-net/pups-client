@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { accountHost, findHandles, itemHandles, visibleText } from '../src/handles.js'
 
-describe('handles (RFC-11)', () => {
+describe('handles (Mentions)', () => {
   it('finds handles, not e-mail and fediverse addresses, names without a dot or paths', () => {
     expect(findHandles('Great talk by @Tim.Example.com yesterday. Thanks, @alice.pups.test.')).toEqual(['tim.example.com', 'alice.pups.test'])
     expect(findHandles('(@a.example), "@b.example"! @c.example: @d.example;')).toEqual(['a.example', 'b.example', 'c.example', 'd.example'])
@@ -27,7 +27,7 @@ describe('handles (RFC-11)', () => {
     expect(itemHandles({ content_text: 'Plain @p.example' })).toEqual(['p.example'])
   })
 
-  it('skips RFC-17 cards: they show another author\'s post', () => {
+  it('skips sharing cards: they show another author\'s post', () => {
     const card = '<blockquote class="sharing-card h-cite u-repost-of" cite="https://b.example/1"><p class="p-summary">Ask @s.example</p></blockquote>'
     expect(itemHandles({ content_html: `${card}<p>Thanks @me.example</p>` })).toEqual(['me.example'])
   })

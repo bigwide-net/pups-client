@@ -5,14 +5,14 @@ import { isPupsError, PupsError } from './errors.js'
 import { takesEncrypted } from './encryption.js'
 import { fetchWithTimeout, isObject, replyTarget, sleep } from './util.js'
 
-/** The link relation of the mention endpoint in `host-meta.json` (RFC-11 "Discovery"). A placeholder in RFC-11. */
+/** The link relation of the mention endpoint in `host-meta.json` (Mentions "Discovery"). A placeholder in the Mentions RFC. */
 export const MENTION_REL = 'https://bigwide.net/ns/mention'
 
-/** RFC-11: senders should notify at most this many accounts per post. */
+/** The Mentions RFC: senders should notify at most this many accounts per post. */
 const MAX_ACCOUNTS = 20
 /** From a comment feed up to the feed file: the deepest reply, an archive, the feed file. */
 const MAX_FEED_HOPS = 13
-/** RFC-4 "Archived items": servers follow at least 10 pages; so does the sender looking for an item. */
+/** Feed Submissions "Archived items": servers follow at least 10 pages; so does the sender looking for an item. */
 const MAX_PAGES = 10
 const DAY_MS = 24 * 3600_000
 const HOUR_MS = 3600_000
@@ -21,13 +21,13 @@ const MAX_FEED_BYTES = 2_000_000
 export interface MentionsOptions {
   fetch?: typeof fetch
   /**
-   * The waits before the retries of a webmention after a network error, a `5xx` or a `429` (RFC-11 "When").
+   * The waits before the retries of a webmention after a network error, a `5xx` or a `429` (Mentions "When").
    * A longer `Retry-After` is respected, up to 10 minutes. Default: 10 seconds, 1 minute, 5 minutes.
    */
   retryDelays?: number[]
   /**
    * The waits between the checks whether a new or changed post is visible at its public URL, before the mentions
-   * are sent (RFC-11 "When"). Default: 1, 2, 4, 8 and 15 seconds, so about half a minute.
+   * are sent (Mentions "When"). Default: 1, 2, 4, 8 and 15 seconds, so about half a minute.
    */
   visibilityDelays?: number[]
   /** Timeout of each request, in milliseconds. Default 15 seconds. */
@@ -51,9 +51,9 @@ export interface Delivery {
   httpStatus?: number
   /** The `message` of a JSON error body, or what went wrong. */
   message?: string
-  /** The `error` of a JSON error body, e.g. an RFC-4 failure code such as `comments-disabled`. */
+  /** The `error` of a JSON error body, e.g. a Feed Submissions failure code such as `comments-disabled`. */
   code?: string
-  /** The `Location` header of the answer, e.g. an RFC-4 status page. */
+  /** The `Location` header of the answer, e.g. a Feed Submissions status page. */
   location?: string
 }
 
@@ -66,7 +66,7 @@ export interface PlannedMention {
   /** The webmention's target: the domain's root URL, or the answered item. */
   target: string
   /**
-   * The mention endpoint: for a reply, the answered item's feed's `_mentions.url`, if it declares one (RFC-11 "In the
+   * The mention endpoint: for a reply, the answered item's feed's `_mentions.url`, if it declares one (Mentions "In the
    * feed"); otherwise set by `plan()` with `discover`, and on reports of accounts that have one.
    */
   endpoint?: string
@@ -80,17 +80,17 @@ export interface MentionReport extends PlannedMention {
   message?: string
 }
 
-/** The answer to an RFC-4 submission. */
+/** The answer to a submission. */
 export interface Submission extends Delivery {
   /** The endpoint from the target feed's `_submissions.url`. */
   endpoint: string
-  /** The status page (RFC-4 "Response and status"), from `Location`; poll it with `submissionStatus()`. */
+  /** The status page (Feed Submissions "Response and status"), from `Location`; poll it with `submissionStatus()`. */
   statusUrl?: string
   /** The guid the item will have when it is republished. */
   guid?: string
 }
 
-/** An RFC-4 status page. */
+/** A Feed Submissions status page. */
 export type SubmissionStatus =
   | { status: 'waiting' }
   /** Accepted, and waiting for the owner or a moderator. Stop polling. */
@@ -107,34 +107,34 @@ export interface FoundItem {
   feedTitle?: string
   /** That feed or archive, as JSON. */
   feed?: Record<string, unknown>
-  /** The RFC-4 `_submissions` that apply: the feed's, or for an RFC-7 archive, those of its feed file. */
+  /** The Feed Submissions `_submissions` that apply: the feed's, or for a PUPS Feeds archive, those of its feed file. */
   submissions?: Record<string, unknown>
   /**
-   * The mention endpoint the feed declares for its items (RFC-11 "In the feed"): `_mentions.url` of the feed, or for
-   * an RFC-13 archive of its feed file, if it is an https URL other than `_submissions.url`.
+   * The mention endpoint the feed declares for its items (Mentions "In the feed"): `_mentions.url` of the feed, or for
+   * a JSON Feed archive of its feed file, if it is an https URL other than `_submissions.url`.
    */
   mentionEndpoint?: string
   /** The item, if it was found. */
   item?: FeedItem
   /**
-   * The host of the item's author (RFC-11 "Replies"): its own socialspec account, else the feed's if the feed has no
+   * The host of the item's author (Mentions "Replies"): its own socialspec account, else the feed's if the feed has no
    * `_submissions` or declares a `mentionEndpoint`.
    */
   author?: string
-  /** False if the item's author declined reply mentions, with RFC-4 `_commenting.notifyReplies: false` (RFC-11 "Opting out"). */
+  /** False if the item's author declined reply mentions, with Feed Submissions `_commenting.notifyReplies: false` (Mentions "Opting out"). */
   notifyReplies?: boolean
 }
 
-/** Reads a feed instead of the anonymous `fetch`, e.g. `session.fetchFeedAsOwner` for a restricted feed (RFC-18). */
+/** Reads a feed instead of the anonymous `fetch`, e.g. `session.fetchFeedAsOwner` for a restricted feed. */
 export type FeedFetch = (url: string, init: { headers?: HeadersInit; signal?: AbortSignal }) => Promise<Response>
 
 /** How a feed takes submissions, from `submissionTarget()`. */
 export interface SubmissionTarget {
-  /** The feed's RFC-4 `_submissions`; undefined if it takes none. */
+  /** The feed's Feed Submissions `_submissions`; undefined if it takes none. */
   submissions?: Record<string, unknown>
-  /** Whether only some can read the feed (RFC-18 `_access`, or it was read with `fetchFeed`). */
+  /** Whether only some can read the feed (Restricted Feeds `_access`, or it was read with `fetchFeed`). */
   restricted: boolean
-  /** Whether the receiver decrypts submissions (RFC-19). */
+  /** Whether the receiver decrypts submissions (Encrypted Submissions). */
   encryption: boolean
 }
 
@@ -188,7 +188,7 @@ function splitRef(ref: string): [string, string | undefined] {
 }
 
 /**
- * The reply mention for the answered item `found` (RFC-11 "Replies"): to the feed's `mentionEndpoint` if it declares
+ * The reply mention for the answered item `found` (Mentions "Replies"): to the feed's `mentionEndpoint` if it declares
  * one, else to the author's account. Undefined if there is no one to notify, the item says `notifyReplies: false`, it
  * is a submission (a feed with `_submissions` and no `_mentions`), or it would notify the publisher `own`.
  */
@@ -201,16 +201,17 @@ function replyMention(found: FoundItem | undefined, target: string, own?: string
   return { account: `@${host}`, kind: 'reply', target, ...endpoint ? { endpoint } : {} }
 }
 
-/** A field of a feed's RFC-13 `_archive`. */
+/** A field of a feed's JSON Feed Archives `_archive`. */
 const archiveField = (doc: Record<string, unknown>, key: string): unknown => isObject(doc._archive) ? doc._archive[key] : undefined
 
 /**
- * Sends webmentions: RFC-11 mentions to the domains a post names or answers, found through their `host-meta.json`
- * (replies go to the endpoint the answered item's feed declares in `_mentions`, if it does), and RFC-4 submissions to the endpoint a target feed names in `_submissions`. Plain Webmention, form-encoded.
+ * Sends webmentions: mentions to the domains a post names or answers, found through their `host-meta.json`
+ * (replies go to the endpoint the answered item's feed declares in `_mentions`, if it does), and submissions to the
+ * endpoint a target feed names in `_submissions`. Plain Webmention, form-encoded.
  *
  * Use `session.mentions`, which shares the discovery cache of the session, or create one for use without a session.
- * In a browser, it can only read feeds and `host-meta.json` files that allow CORS, as RFC-4 and RFC-6 require;
- * domains whose `host-meta.json` doesn't count as having no endpoint (RFC-11 "CORS").
+ * In a browser, it can only read feeds and `host-meta.json` files that allow CORS, as Feed Submissions and PUPS
+ * require; domains whose `host-meta.json` doesn't count as having no endpoint (Mentions "CORS").
  */
 export class Mentions {
   readonly #fetch: typeof fetch
@@ -229,7 +230,7 @@ export class Mentions {
   }
 
   /**
-   * The mention endpoint of a domain (RFC-11 "Discovery"): the first link with the relation `MENTION_REL` in its
+   * The mention endpoint of a domain (Mentions "Discovery"): the first link with the relation `MENTION_REL` in its
    * `host-meta.json`, if it is an https URL. Undefined if the domain has none, or its `host-meta.json` can't be
    * read. Cached for 24 hours (less if the file's `max-age` says so), failures for an hour.
    * @param domain `tim.example.com`, `@tim.example.com` or `https://tim.example.com/`.
@@ -244,7 +245,7 @@ export class Mentions {
     let maxAge = DAY_MS
     try {
       const response = await fetchWithTimeout(this.#fetch, url, { credentials: 'omit', headers: { Accept: 'application/json' } }, this.#timeoutMs, options.signal)
-      // Only host-meta.json on the domain itself counts (RFC-11 "Discovery").
+      // Only host-meta.json on the domain itself counts (Mentions "Discovery").
       if (response.ok && (!response.url || new URL(response.url).host == host)) {
         const doc: unknown = await response.json()
         const link = isObject(doc) && Array.isArray(doc.links) ? doc.links.find(l => isObject(l) && l.rel == MENTION_REL) : undefined
@@ -282,7 +283,7 @@ export class Mentions {
     let response: Response
     try {
       response = await fetchWithTimeout(this.#fetch, endpoint, { method: 'POST', body: body(), credentials: 'omit',
-        // The key is for this endpoint only (RFC-19).
+        // The key is for this endpoint only (Encrypted Submissions).
         ...sourceKey ? { redirect: 'manual' } : {} }, this.#timeoutMs, signal)
     } catch (e) {
       if (isPupsError(e, 'aborted')) throw e
@@ -310,7 +311,7 @@ export class Mentions {
   }
 
   /**
-   * Tells a domain that `source` names it (RFC-11 "Mentions by name"), or answers its item `target`. Discovers
+   * Tells a domain that `source` names it (Mentions "Mentions by name"), or answers its item `target`. Discovers
    * the endpoint and sends the webmention.
    * @param account `@tim.example.com` (or the bare host).
    * @param target Default: the domain's root URL, `https://tim.example.com/`.
@@ -322,10 +323,11 @@ export class Mentions {
   }
 
   /**
-   * Tells the author of the item `target` (a feed URL plus `#<id>`) that `source` answers it (RFC-11 "Replies"), at
+   * Tells the author of the item `target` (a feed URL plus `#<id>`) that `source` answers it (Mentions "Replies"), at
    * the endpoint its feed declares in `_mentions`, else at the author's account's.
    * @returns undefined if the item has no author to notify (or says `notifyReplies: false`), can't be read, or its feed
-   *   takes RFC-4 submissions and declares no `_mentions`: then the answer is a submission, and the RFC-4 server sends the mentions.
+   *   takes submissions and declares no `_mentions`: then the answer is a submission, and the Feed Submissions server
+   *   sends the mentions.
    */
   async reply(source: string, target: string, options: { signal?: AbortSignal; retry?: boolean } = {}): Promise<MentionReport | undefined> {
     const found = await this.findItem(target, options).catch(e => {
@@ -337,11 +339,12 @@ export class Mentions {
   }
 
   /**
-   * Submits a comment or post to an RFC-4 feed (RFC-4 "Submitting"): `source` is the item in the author feed,
-   * `target` the answered item (feed URL plus `#<id>`), or the group feed for a new post. The endpoint is the
-   * target feed's `_submissions.url`, unless given. The app must have shown the target's terms of service and what
-   * `republish` means before the first submission (RFC-4 "Republishing"). `sourceKey` is the key of an encrypted
-   * source (RFC-19), only for an https endpoint of a feed that announces `encryption`; `session.comments` does all that.
+   * Submits a comment or post to a Feed Submissions feed (Feed Submissions "Submitting"): `source` is the item in the
+   * author feed, `target` the answered item (feed URL plus `#<id>`), or the group feed for a new post. The endpoint is
+   * the target feed's `_submissions.url`, unless given. The app must have shown the target's terms of service and what
+   * `republish` means before the first submission (Feed Submissions "Republishing"). `sourceKey` is the key of an
+   * encrypted source (Encrypted Submissions), only for an https endpoint of a feed that announces `encryption`;
+   * `session.comments` does all that.
    * @throws {PupsError} `unsupported` if the target feed takes no submissions, or no encrypted ones.
    */
   async submit(source: string, target: string, options: { endpoint?: string; sourceKey?: string; fetchFeed?: FeedFetch; signal?: AbortSignal } = {}): Promise<Submission> {
@@ -349,11 +352,11 @@ export class Mentions {
     if (!endpoint) {
       const { submissions, encryption } = await this.submissionTarget(target, options)
       if (!isHttpUrl(submissions?.url))
-        throw new PupsError('unsupported', `${splitRef(target)[0]} takes no submissions: it has no _submissions with a url (RFC-4).`)
-      if (options.sourceKey && !encryption) throw new PupsError('unsupported', `${splitRef(target)[0]} takes no encrypted submissions (RFC-19).`)
+        throw new PupsError('unsupported', `${splitRef(target)[0]} takes no submissions: it has no _submissions with a url (Feed Submissions).`)
+      if (options.sourceKey && !encryption) throw new PupsError('unsupported', `${splitRef(target)[0]} takes no encrypted submissions.`)
       endpoint = submissions!.url as string
     }
-    if (options.sourceKey && !isHttps(endpoint)) throw new PupsError('unsupported', `A key is only sent to an https endpoint, not to ${endpoint} (RFC-19).`)
+    if (options.sourceKey && !isHttps(endpoint)) throw new PupsError('unsupported', `A key is only sent to an https endpoint, not to ${endpoint} (Encrypted Submissions).`)
     const { delivery, json } = await this.#sendWithBody(endpoint, source, target, { signal: options.signal, retry: false, sourceKey: options.sourceKey })
     const statusUrl = delivery.location ?? (isObject(json) && typeof json.statusUrl == 'string' ? json.statusUrl : undefined)
     const guid = isObject(json) && typeof json.guid == 'string' ? json.guid : undefined
@@ -361,8 +364,8 @@ export class Mentions {
   }
 
   /**
-   * How the feed of `target` takes submissions. An archive and an RFC-7 comment feed carry no `_submissions`: those of
-   * the feed file they belong to apply, found through `_archive.updates_url` and `_pups.inReplyTo` on the same host.
+   * How the feed of `target` takes submissions. An archive and a PUPS Feeds comment feed carry no `_submissions`: those
+   * of the feed file they belong to apply, found through `_archive.updates_url` and `_pups.inReplyTo` on the same host.
    * @throws {PupsError} those of `findItem()`, if the feed can't be read; with `status` 401 or 403 if it is restricted.
    */
   async submissionTarget(target: string, options: { fetchFeed?: FeedFetch; signal?: AbortSignal } = {}): Promise<SubmissionTarget> {
@@ -383,30 +386,30 @@ export class Mentions {
     }
   }
 
-  /** Reads an RFC-4 status page. */
+  /** Reads a Feed Submissions status page. */
   async submissionStatus(statusUrl: string, options: { signal?: AbortSignal } = {}): Promise<SubmissionStatus> {
     const response = await fetchWithTimeout(this.#fetch, statusUrl, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' } }, this.#timeoutMs, options.signal)
     const json: unknown = await response.json().catch(() => undefined)
     if (!isObject(json) || typeof json.status != 'string')
-      throw new PupsError('invalid_request', `${statusUrl} is not an RFC-4 status page (HTTP ${response.status}).`)
+      throw new PupsError('invalid_request', `${statusUrl} is not a Feed Submissions status page (HTTP ${response.status}).`)
     return json as SubmissionStatus
   }
 
   /**
-   * The accounts a post that is added, changed or deleted would notify (RFC-11 "Who is mentioned"), without sending
+   * The accounts a post that is added, changed or deleted would notify (Mentions "Who is mentioned"), without sending
    * anything, e.g. to list them in a confirmation dialog before posting: every domain its title and text name
-   * (RFC-11 "Handles"), and the author of the item it answers, with a reply, unless the item says `notifyReplies: false`
-   * (RFC-4 `_commenting`; mentions by name still go out). After an edit or delete, every account
+   * (Mentions "Handles"), and the author of the item it answers, with a reply, unless the item says `notifyReplies:
+   * false` (Feed Submissions `_commenting`; mentions by name still go out). After an edit or delete, every account
    * the old or the new version mentions. Each account once, replies first, never `me`, at most 20.
    *
-   * Empty if the post answers an item of a feed with RFC-4 `_submissions` and no `_mentions`: such a post is a
-   * submission, and the RFC-4 server sends the mentions once it republishes it (RFC-11 "Who sends").
+   * Empty if the post answers an item of a feed with Feed Submissions `_submissions` and no `_mentions`: such a post is
+   * a submission, and the Feed Submissions server sends the mentions once it republishes it (Mentions "Who sends").
    *
    * Finding the author of an answered item reads its feed. A reply goes to the endpoint the feed declares in
-   * `_mentions`, if it does (RFC-11 "In the feed"); the account is then the author's, else the feed's host. Mentions
+   * `_mentions`, if it does (Mentions "In the feed"); the account is then the author's, else the feed's host. Mentions
    * by name always go to the endpoint in the domain's `host-meta.json`. With `discover`, it also looks up the
    * endpoints that aren't known yet, and leaves out the domains that don't accept mentions; that tells them that a post names them, before the post
-   * is published (RFC-11 "Privacy considerations").
+   * is published (Mentions "Privacy considerations").
    */
   async plan(post: PostChange, options: { signal?: AbortSignal; discover?: boolean } = {}): Promise<PlannedMention[]> {
     const me = post.me ?? this.#me
@@ -445,20 +448,21 @@ export class Mentions {
     }))
   }
 
-  /** `plan()` and `sendPlanned()` in one: sends the RFC-11 mentions of a post that was added, changed or deleted. */
+  /** `plan()` and `sendPlanned()` in one: sends the mentions of a post that was added, changed or deleted. */
   async notifyAll(post: PostMentions, options: { signal?: AbortSignal } = {}): Promise<MentionReport[]> {
     return this.sendPlanned(post.source, await this.plan(post, options), options)
   }
 
   /**
-   * Finds an item, given as feed URL plus `#<id>`, as RFC-4 does: in the feed, then along `next_url` (or RFC-13's
-   * `_archive.archive_url`) on the same host, at most 10 pages. JSON Feed only.
+   * Finds an item, given as feed URL plus `#<id>`, as Feed Submissions does: in the feed, then along `next_url` (or
+   * JSON Feed Archives' `_archive.archive_url`) on the same host, at most 10 pages. JSON Feed only.
    * @throws {PupsError} `network`, `not_found` or `invalid_feed` if the first feed can't be read.
    */
   async findItem(ref: string, options: { signal?: AbortSignal; item?: boolean; fetchFeed?: FeedFetch } = {}): Promise<FoundItem> {
     const [url, id] = splitRef(ref)
     const first = await this.#readFeed(url, options.signal, options.fetchFeed)
-    // An RFC-13 archive takes its _submissions and _mentions from its feed file (RFC-7 "Receiving comments", RFC-11 "In the feed").
+    // A JSON Feed archive takes its _submissions and _mentions from its feed file (PUPS Feeds "Receiving comments",
+    // Mentions "In the feed").
     let owner = first
     const updates = archiveField(first.doc, 'updates_url')
     if (typeof updates == 'string') {
@@ -494,14 +498,14 @@ export class Mentions {
   }
 
   /**
-   * The `SharedPost` of the item at `ref` (feed URL plus `#<id>`), for an RFC-17 card (`cardHtml()`), e.g. of the
+   * The `SharedPost` of the item at `ref` (feed URL plus `#<id>`), for a sharing card (`cardHtml()`), e.g. of the
    * post the user replies to when the app has only its address: finds it with `findItem()` and maps it with
    * `sharedPostFromItem()`, with `ref` as its item address.
    * @throws {PupsError} `not_found` if the feed has no such item; the errors of `findItem()`.
    */
   async sharedPost(ref: string, options: { signal?: AbortSignal } = {}): Promise<SharedPost> {
     const found = await this.findItem(ref, options)
-    if (!found.item) throw new PupsError('not_found', `There is no item ${ref} (RFC-4).`)
+    if (!found.item) throw new PupsError('not_found', `There is no item ${ref} (Feed Submissions).`)
     const { _submissions: _own, ...doc } = found.feed ?? {}
     return sharedPostFromItem(found.item, { ...doc, ...found.submissions ? { _submissions: found.submissions } : {} }, { url: found.feedUrl, address: ref })
   }
@@ -526,7 +530,7 @@ export class Mentions {
 
   /**
    * Waits until the item `id` at the public URL `feedUrl` is in the state `ready` wants, e.g. present after a post,
-   * so that a receiver that fetches it right away doesn't get an older copy from a cache (RFC-11 "When"). Gives up
+   * so that a receiver that fetches it right away doesn't get an older copy from a cache (Mentions "When"). Gives up
    * after the `visibilityDelays`, or at once if the feed can't be read.
    */
   waitForItem(feedUrl: string, id: string, ready: (item: FeedItem | undefined) => boolean, options: { signal?: AbortSignal } = {}): Promise<boolean> {

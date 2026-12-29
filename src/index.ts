@@ -1,5 +1,5 @@
 /**
- * pups-client: the reference client for Personal Upload Servers (PUPS, bigwide.net RFC-6).
+ * pups-client: the reference client for Personal Upload Servers (PUPS, see bigwide.net).
  *
  * Sign the user in with their domain, and write files to it.
  * @packageDocumentation

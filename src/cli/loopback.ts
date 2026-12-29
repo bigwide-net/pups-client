@@ -26,9 +26,9 @@ export interface LoopbackLoginOptions {
 }
 
 /**
- * Signs in like a native app (RFC 8252, RFC-6 "Client identity"): listens on a random port of 127.0.0.1, opens
+ * Signs in like a native app (RFC 8252, PUPS "Client identity"): listens on a random port of 127.0.0.1, opens
  * the authorization URL in the system browser, and receives the redirect at `http://127.0.0.1:<port>/callback`.
- * RFC-6 ignores the port of loopback redirect URIs, so the client metadata document lists
+ * PUPS ignores the port of loopback redirect URIs, so the client metadata document lists
  * `http://127.0.0.1/callback` once.
  */
 export async function loopbackLogin(options: LoopbackLoginOptions): Promise<PupsSession> {

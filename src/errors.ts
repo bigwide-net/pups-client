@@ -1,7 +1,7 @@
 /**
  * Error codes of {@link PupsError}.
  *
- * Codes of the upload API are the `error` values of RFC-6 ("Errors"), so apps can switch on them directly.
+ * Codes of the upload API are the `error` values of PUPS ("Errors"), so apps can switch on them directly.
  * Problems the library detects before sending a request use the same codes the server would answer with.
  */
 export type PupsErrorCode =
@@ -34,7 +34,7 @@ export type PupsErrorCode =
   // Session
   /** The session ended: the grant was revoked, the refresh token expired, or the user logged out. Log in again. */
   | 'session_expired'
-  // Upload API (RFC-6 "Errors") and host-meta endpoint
+  // Upload API (PUPS "Errors") and host-meta endpoint
   | 'invalid_path'
   | 'invalid_token'
   | 'insufficient_scope'
@@ -43,7 +43,7 @@ export type PupsErrorCode =
   | 'too_large'
   | 'unsupported_type'
   | 'insufficient_storage'
-  // Feeds (RFC-7)
+  // Feeds (PUPS Feeds)
   /** A feed file or archive has no `_pups.pupsControlled` marker: it is maintained by other means and never written. */
   | 'not_pups_controlled'
   /** A feed file or archive is not a JSON Feed. */
@@ -54,7 +54,7 @@ export type PupsErrorCode =
   | 'rate_limited'
   /** `400` for a reason other than the path, or an argument the library can't send. */
   | 'invalid_request'
-  // Identity tokens (RFC-10)
+  // Identity tokens
   /** The audience of an identity token is not one `https` origin that the PUPS server issues tokens for. */
   | 'invalid_target'
   // Other
@@ -116,7 +116,7 @@ const statusCodes: Record<number, PupsErrorCode> = {
   507: 'insufficient_storage',
 }
 
-/** Turns an error response of the upload API or the host-meta endpoint into a {@link PupsError} (RFC-6 "Errors"). */
+/** Turns an error response of the upload API or the host-meta endpoint into a {@link PupsError} (PUPS "Errors"). */
 export async function errorFromResponse(response: Response, what: string): Promise<PupsError> {
   let body: { error?: unknown; message?: unknown } = {}
   try {

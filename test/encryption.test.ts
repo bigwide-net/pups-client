@@ -65,7 +65,7 @@ const secret = 'The surprise party is on Friday'
 const isUnsupported = (e: unknown) => isPupsError(e, 'unsupported')
 
 describe('encryptFeed', () => {
-  it('writes a JWE with exactly the members and the header of RFC-19, padded, with a new key and iv each time', async () => {
+  it('writes a JWE with exactly the members and the header of Encrypted Submissions, padded, with a new key and iv each time', async () => {
     const doc = { version: 'https://jsonfeed.org/version/1.1', items: [{ id: '1', content_text: '👍' }] }
     const [a, b] = [await encryptFeed(doc), await encryptFeed(doc)]
     expect(Object.keys(a.encrypted)).toEqual(['protected', 'iv', 'ciphertext', 'tag'])

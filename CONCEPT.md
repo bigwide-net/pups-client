@@ -1,10 +1,10 @@
 # pups-client: Concept for a Browser Client Library
 
-Nov 13, 2026 · Draft · Implements [RFC-6: Personal Upload Server](https://github.com/bigwide-net/RFCs/blob/main/RFC-6-Personal-Upload-Server.md), `spec_version` 0.1
+Nov 13, 2026 · Draft · Implements [Personal Upload Server (PUPS)](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS.md), `spec_version` 0.1
 
 ## Summary
 
-`pups-client` is a TypeScript library that lets a browser app connect to a user's Personal Upload Server (PUPS), sign the user in with their domain, and write files to that domain. It is the reference client for RFC-6 and is published under the MIT license.
+`pups-client` is a TypeScript library that lets a browser app connect to a user's Personal Upload Server (PUPS), sign the user in with their domain, and write files to that domain. It is the reference client for PUPS and is published under the MIT license.
 
 An app needs four calls:
 
@@ -15,14 +15,14 @@ await session.put('hello.json', { hello: 'world' })
 await session.logout()
 ```
 
-The library hides everything RFC-6 requires of a client: discovery through `host-meta.json`, OAuth 2.1 with PKCE, the `iss` and `me` checks, token refresh with rotation, safe storage of the credentials, coordination between browser tabs, file-type and path rules, ETag concurrency, the POST fallback and the `host-meta.json` endpoint.
+The library hides everything PUPS requires of a client: discovery through `host-meta.json`, OAuth 2.1 with PKCE, the `iss` and `me` checks, token refresh with rotation, safe storage of the credentials, coordination between browser tabs, file-type and path rules, ETag concurrency, the POST fallback and the `host-meta.json` endpoint.
 
 ## Goals and non-goals
 
 **Goals**
 
 - **Easy to use correctly.** The obvious call is the safe one. Security checks the RFC puts on clients (`state`, `iss`, `me`, PKCE, exact redirect URI, no tokens in URLs) happen inside the library and can't be switched off.
-- **Complete for RFC-6 clients**: authorization, uploads, deletes, `host-meta.json` edits, sign-in with the domain, logout with revocation.
+- **Complete for PUPS clients**: authorization, uploads, deletes, `host-meta.json` edits, sign-in with the domain, logout with revocation.
 - **Safe credential storage** within what a browser allows, with an honest description of what that is (see [Credential storage](#credential-storage)).
 - **Works with several tabs.** Refresh-token rotation with reuse detection means two tabs refreshing at the same time would revoke the grant. The library prevents that.
 - **Reference quality**: readable code that follows the RFC section by section, TSDoc on every export, tests for every client-side rule.
@@ -128,7 +128,7 @@ await session.logout()   // forgets the credentials locally and revokes the gran
           MemoryTokenStore
 ```
 
-| Module | Responsibility | RFC-6 section |
+| Module | Responsibility | PUPS section |
 | --- | --- | --- |
 | `discovery.ts` | Normalize the domain, fetch `host-meta.json` and the configuration document, validate them | Discovery |
 | `oauth.ts` | PKCE, authorization URL, callback parsing, code exchange, refresh, revocation, `iss` and `me` checks | Authorization, Tokens, Sign-in with your domain |
@@ -231,7 +231,7 @@ interface PupsServer {
   hostMetaEndpoint?: string
   postEndpoint?: string
   setupRequired: boolean   // setup_required: no owner yet; the login page sets up the server first
-  jwksUri?: string                 // where the server publishes the keys of its identity tokens (RFC-10)
+  jwksUri?: string                 // where the server publishes the keys of its identity tokens
   identityTokens: boolean          // jwks_uri present and 'identity-tokens' in scopes_supported
   maxUploadBytes: number
   specVersion: string
@@ -250,7 +250,7 @@ type Scope = 'identify' | 'appdata' | 'identity-tokens' | `write:/${string}` | `
 - `'appdata'` is a shorthand for `write:/appdata/<client-host>/`, computed from `clientId`. Apps should not spell out their own directory. It includes the app's private folder `private/`.
 - `write:/…` must be a well-known path declared in the server's `wellKnownPaths`, or a directory or file under a declared directory. In `/pups/private/` it allows reading as well.
 - `read:/…` exists only for declared paths in `/pups/private/` (see [Private files](#private-files)). Public files need no read scope.
-- `'identity-tokens'` lets the app get identity tokens (RFC-10, see [Identity tokens](#identity-tokens)), only if `server.identityTokens`. The owner confirms it separately (step-up), and a grant with it always has a refresh token.
+- `'identity-tokens'` lets the app get identity tokens (Identity Tokens, see [Identity tokens](#identity-tokens)), only if `server.identityTokens`. The owner confirms it separately (step-up), and a grant with it always has a refresh token.
 
 `login()` checks every scope against the server before redirecting and throws `invalid_scope` for anything the server would reject. That turns a confusing OAuth error after a round trip into an immediate, explained error. Apps that want to offer a feature only if the server supports it check first:
 
@@ -279,7 +279,7 @@ interface PupsSession {
   canRead(path: string): boolean   // public files always; private files if a write: or read: scope covers them
   isPrivate(path: string): boolean
   resolve(path: string): string    // 'a/b.json' → '/appdata/app.example/a/b.json'; '/x' stays '/x'
-  publicUrl(path: string): string  // the URL readers use, e.g. for an RFC-4 webmention source; throws for private files
+  publicUrl(path: string): string  // the URL readers use, e.g. for a Feed Submissions webmention source; throws for private files
   storageUrl(path: string): string
 
   get(path: string, options?: { signal?: AbortSignal; fresh?: boolean }): Promise<StoredFile | undefined>
@@ -292,7 +292,7 @@ interface PupsSession {
 
   readonly hostMeta: HostMetaEditor
 
-  identityToken(audience: string, options?: { signal?: AbortSignal; read?: boolean }): Promise<IdentityToken>   // RFC-10
+  identityToken(audience: string, options?: { signal?: AbortSignal; read?: boolean }): Promise<IdentityToken>   // Identity Tokens
   fetchAsOwner(url: string | URL, init?: RequestInit): Promise<Response>    // one action with a new identity token
   fetchFeedAsOwner(url: string | URL, init?: { method?: 'GET' | 'HEAD'; headers?: HeadersInit; signal?: AbortSignal }): Promise<Response>
   forgetReadToken(url: string | URL): Promise<void>                         // the read token of the URL's origin
@@ -333,7 +333,7 @@ interface StoredFile {
 
 **Paths.** A path that starts with `/` is absolute, relative to `storage_base`. A path without a leading `/` is relative to the app's own directory. `session.put('comments.json', …)` writes `/appdata/app.example/comments.json`. This makes the common case short and the uncommon case (well-known paths) explicit.
 
-**Writes.** Four methods map to the four ways RFC-6 writes a file:
+**Writes.** Four methods map to the four ways PUPS writes a file:
 
 | Method | Request | Fails with `precondition_failed` when |
 | --- | --- | --- |
@@ -350,17 +350,17 @@ interface StoredFile {
 
 **Content types.** The extension decides the type, as in the RFC. Without `contentType`, the library sends the served type from the extension table (`.json` → `application/json`). With `contentType`, it must be one of the accepted types for the extension (e.g. `application/feed+json` for `.json`), or the call fails with `unsupported_type` before any request. A blocked extension anywhere in the name (`feed.php.json`) fails the same way.
 
-**Reads.** `get()` reads from `storage_base`, because only ETags from `storage_base` are valid for conditions. By default it is a **fresh read** (RFC-6 "Fresh reads"): it carries the access token, so that no CDN or caching proxy between the app and the server can answer with an old version, and the server returns the latest write with `Cache-Control: private, no-store`. Without it, a cache that kept an old version would make the user miss their own changes, and `update()` would fail with `412` on every attempt, because it would read the same old ETag each time. For public files the token grants nothing else; any valid token works, `identify` included. `get(path, { fresh: false })` sends no token: it may be answered from a cache, but works without a valid session. `get()` returns `undefined` on `404`.
+**Reads.** `get()` reads from `storage_base`, because only ETags from `storage_base` are valid for conditions. By default it is a **fresh read** (PUPS "Fresh reads"): it carries the access token, so that no CDN or caching proxy between the app and the server can answer with an old version, and the server returns the latest write with `Cache-Control: private, no-store`. Without it, a cache that kept an old version would make the user miss their own changes, and `update()` would fail with `412` on every attempt, because it would read the same old ETag each time. For public files the token grants nothing else; any valid token works, `identify` included. `get(path, { fresh: false })` sends no token: it may be answered from a cache, but works without a valid session. `get()` returns `undefined` on `404`.
 
 ### Identity tokens
 
-RFC-10 lets an app act as the owner's domain on other servers: vote in a poll, moderate a group, read a personal feed. The app exchanges its access token at the PUPS token endpoint for an identity token, a JWT signed by the PUPS server, valid for 60 seconds, for exactly one origin (`aud`), and sends it to that origin. The other server checks it against the keys at `jwks_uri`, found through the domain's `host-meta.json`.
+With the Identity Tokens RFC, an app can act as the owner's domain on other servers: vote in a poll, moderate a group, read a personal feed. The app exchanges its access token at the PUPS token endpoint for an identity token, a JWT signed by the PUPS server, valid for 60 seconds, for exactly one origin (`aud`), and sends it to that origin. The other server checks it against the keys at `jwks_uri`, found through the domain's `host-meta.json`.
 
 - **`identityToken(audience)`** sends a token exchange (RFC 8693) to `token_endpoint`: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `client_id`, the current access token as `subject_token` (`subject_token_type=urn:ietf:params:oauth:token-type:access_token`) and `audience`. The access token is renewed first if it has expired, and once more if the server answers `invalid_grant`, as for the upload API. It returns `access_token` of the answer, which is the identity token.
 - **`fetchAsOwner(url, init)`** takes the audience from `url` itself, `new URL(url).origin`, never from anything else, gets a new token and sends it once as `Authorization: Bearer` (replacing any `Authorization` in `init`), with `redirect: 'manual'`: no redirect is followed, so that the token reaches no other origin, and a same-origin redirect would need a new token anyway. The PUPS access token is never sent there; `_authorized()` refuses any URL that is not an endpoint of the PUPS server.
 - **Before sending**, the library checks what it can: `server.identityTokens` (`unsupported`), the granted scope (`insufficient_scope`) and that the audience is exactly one `https` origin, without path or `/` (`invalid_target`). The server also refuses IP addresses, `localhost` and `.local` names.
 - **Server errors** map to codes: `invalid_scope` → `insufficient_scope`, `invalid_target` → `invalid_target`, `429` `slow_down` → `rate_limited` with `retryAfter` (60 tokens per grant and minute), `unsupported_grant_type` → `unsupported`, `invalid_grant` twice → `invalid_token`, a failed renewal → `session_expired`.
-- **The rules of RFC-10 for apps** are in the TSDoc: get a token only for an action the user took, presented as done with their identity at that server; show `session.handle` there; one token per request.
+- **The rules of Identity Tokens for apps** are in the TSDoc: get a token only for an action the user took, presented as done with their identity at that server; show `session.handle` there; one token per request.
 - **Read tokens** (`identityToken(origin, { read: true })`) add `scope=read` to the exchange. The server answers with `"scope": "read"` and the lifetime it chose in `expires_in` (24 hours at most); an answer without `scope` means the server doesn't issue read tokens (`unsupported`). The library keeps one read token per origin in the session record, `readTokens: { [origin]: { token, expiresAt, renewAt } }`, so it is stored like the access token (encrypted in IndexedDB, mode 0600 in the CLI's file), written under the refresh lock after rereading the record, shared by all tabs and deleted with the session at logout. It is handed out again until `renewAt`, ten minutes before it expires (at most half its lifetime before), then renewed. `forgetReadToken(origin)` deletes it.
 - **`fetchFeedAsOwner(url)`** sends `GET` or `HEAD` with the read token of the origin of `url`, the caller's headers (e.g. `If-None-Match`) and `redirect: 'manual'`. After a `401` whose Bearer challenge has `error="invalid_token"`, it gets a new read token and tries exactly once more. It returns the response whatever its status, so the app can tell `200` from `403` (no access) and `304`. Any other method is refused with `invalid_request`: a read token never goes with an action, and `fetchAsOwner()` never uses a read token.
 - **What to offer.** Two helpers inform the offer *Subscribe as @tim.example.com* and never fetch anything with a token themselves:
@@ -376,12 +376,12 @@ const response = await session.fetchAsOwner('https://polls.example.com/polls/42/
 
 ### Private files
 
-RFC-6 has two private areas, whose files only the owner's apps can read:
+PUPS has two private areas, whose files only the owner's apps can read:
 
 | Area | Scope | Example |
 | --- | --- | --- |
 | The app's private folder, `/appdata/<client-host>/private/` | `'appdata'` | `session.put('private/settings.json', …)` |
-| `/pups/private/`, private files that extensions of RFC-6 define and several apps share | `read:/pups/private/…` to read, `write:/pups/private/…` to read and write; the path must be declared in `wellKnownPaths` | `session.get('/pups/private/inbox.json')` |
+| `/pups/private/`, private files that extensions of PUPS define and several apps share | `read:/pups/private/…` to read, `write:/pups/private/…` to read and write; the path must be declared in `wellKnownPaths` | `session.get('/pups/private/inbox.json')` |
 
 The file API is the same as for public files; the library adds what the RFC requires of private paths:
 
@@ -414,7 +414,7 @@ interface HostMetaEditor {
 
 ### `PupsFeed`
 
-`session.feed(name?, options?)` returns a `PupsFeed` for the main feed `/feed.json` or the named feed `/feed/<name>.json`, maintained according to [RFC-7](https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md). `feedScopes(name?)` lists the two scopes it needs: the feed file and the feed directory.
+`session.feed(name?, options?)` returns a `PupsFeed` for the main feed `/feed.json` or the named feed `/feed/<name>.json`, maintained according to [PUPS Feeds](https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md). `feedScopes(name?)` lists the two scopes it needs: the feed file and the feed directory.
 
 ```ts
 interface PupsFeed {
@@ -440,7 +440,7 @@ interface PupsFeed {
   planMentions(post?: MentionSource, options?: { previous?: MentionSource; discover?: boolean }): Promise<PlannedMention[]>
   sendMentions(id: string, options?: { previous?: FeedItem }): Promise<MentionReport[]>
   // addPost, editPost and deletePost take { mentions?: boolean | PlannedMention[] }: all, none, or the confirmed ones
-  submit(id: string): Promise<Submission>             // deprecated: comments use session.comments (RFC-7 "Comment feeds")
+  submit(id: string): Promise<Submission>             // deprecated: comments use session.comments (PUPS Feeds "Comment feeds")
 
   addPost(post: PostInput): Promise<PostResult>   // url: the post's address, archive URL + '#id'; index: _archive.index
   getPost(id: string): Promise<PostResult | undefined>
@@ -450,20 +450,20 @@ interface PupsFeed {
 }
 ```
 
-- **Kept feeds.** The server keeps every feed file with `"_pups": { "pupsControlled": true }` (RFC-7 "Kept feeds"): it sets the fixed fields (`version`, `home_page_url`, `feed_url`, `user_comment`), the archive fields and the items of the feed file, and writes the archives. `create()` writes the feed file with the marker; files without it are never written, and writes fail with `not_pups_controlled`. Without `kept_feeds` in the configuration document, `create()` and the post methods fail with `unsupported`.
+- **Kept feeds.** The server keeps every feed file with `"_pups": { "pupsControlled": true }` (PUPS Feeds "Kept feeds"): it sets the fixed fields (`version`, `home_page_url`, `feed_url`, `user_comment`), the archive fields and the items of the feed file, and writes the archives. `create()` writes the feed file with the marker; files without it are never written, and writes fail with `not_pups_controlled`. Without `kept_feeds` in the configuration document, `create()` and the post methods fail with `unsupported`.
 - **Settings.** `create()` and `updateSettings()` accept only the owner's fields (`title`, `description`, `authors`, `language`, `expired`) and extensions starting with `_` (except `_pups` and `_archive`). Icons go through `setIcon()` and `setFavicon()`, which upload a new file to `/feed/images/icons/` (`/feed/<name>/images/icons/` for a named feed) and delete the old one.
 - **Layout.** Named feeds share `/feed/` with the main feed, so the main feed's media go only into `/feed/images/` and `/feed/media/`, the names `images` and `media` can't be feed names, and `deletePost(…, { deleteMedia: true })` on the main feed never touches files of named feeds.
-- **Posting** (RFC-7 "Posting items"). `addPost()` sends the item with `POST` to the feed file (through the POST fallback with `method=POST`), without an index, which the server would take for an edit. The server answers with the item as stored and its address, `PostResult.url`: the archive URL plus `#<id>`, which never changes; an RFC-4 webmention uses it as `source`. The server gives the post its index and, if the site declares a post URL template, the `url` of its page. A post whose id the newest posts already have replaces that post: that makes a repeated request after a lost answer harmless.
-- **Indexes** (RFC-13 "Indexes"). The server gives them out; they never change and are never reused, so deleted posts leave gaps.
-- **Comments** (RFC-6 "Built-in receiver", RFC-4). `enableComments()` writes `_submissions` into the feed file: `url` is the server's `comment_endpoint`, `policies.comments` has `title: "none"`, `minLength: 2`, `maxLength: 2000` and `maxDepth: 5` unless the app's policy says otherwise, and `republish` is `full`: the owner approves comments in the inbox, and the server publishes them in the post's comment feed and counts them in the post's `_source.comments` (RFC-7 "Publishing comments"). Replies to comments, as deep as `maxDepth` allows, go into a comment feed per comment, which the comment's `_source.comments` names; `commentLimit` counts the comments of a post on all levels. With `republish: 'summary'`, the server publishes an abstract of 150 characters that links to the comment; with `republish: 'no'`, the receiver only delivers to the inbox. It replaces `_submissions` of another service, so apps check `comments()` first. New archives don't get a copy of `_submissions` (RFC-7 "Archives"); a server takes it from the feed file at `_archive.updates_url` when a comment targets an archive.
+- **Posting** (PUPS Feeds "Posting items"). `addPost()` sends the item with `POST` to the feed file (through the POST fallback with `method=POST`), without an index, which the server would take for an edit. The server answers with the item as stored and its address, `PostResult.url`: the archive URL plus `#<id>`, which never changes; a Feed Submissions webmention uses it as `source`. The server gives the post its index and, if the site declares a post URL template, the `url` of its page. A post whose id the newest posts already have replaces that post: that makes a repeated request after a lost answer harmless.
+- **Indexes** (JSON Feed Archives "Indexes"). The server gives them out; they never change and are never reused, so deleted posts leave gaps.
+- **Comments** (PUPS "Built-in receiver", Feed Submissions). `enableComments()` writes `_submissions` into the feed file: `url` is the server's `comment_endpoint`, `policies.comments` has `title: "none"`, `minLength: 2`, `maxLength: 2000` and `maxDepth: 5` unless the app's policy says otherwise, and `republish` is `full`: the owner approves comments in the inbox, and the server publishes them in the post's comment feed and counts them in the post's `_source.comments` (PUPS Feeds "Publishing comments"). Replies to comments, as deep as `maxDepth` allows, go into a comment feed per comment, which the comment's `_source.comments` names; `commentLimit` counts the comments of a post on all levels. With `republish: 'summary'`, the server publishes an abstract of 150 characters that links to the comment; with `republish: 'no'`, the receiver only delivers to the inbox. It replaces `_submissions` of another service, so apps check `comments()` first. New archives don't get a copy of `_submissions` (PUPS Feeds "Archives"); a server takes it from the feed file at `_archive.updates_url` when a comment targets an archive.
 - **Editing and deleting.** `editPost()` reads the post from the archives, from `_archive.archive_url` along `next_url`, applies the changes and sends the whole item with its index; the server replaces it in its archive and in the feed file, and sets `date_modified`. `deletePost()` sends `{ id, _pups: { delete: true } }`; the server answers with the deleted item and fills the feed file up again. `deletePost(id, { deleteMedia: true })` then reads all archives to find media no other post references.
-- **Archive fields** ([RFC-13](https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md)). Archive links, numbers and indexes are in `_archive`, written by the server; `_pups` holds only the marker.
-- **Ids** are 16 random URL-safe characters unless given; `date_published` defaults to now; `markdown` goes into `_source.markdown` (RFC-1), with `content_text` as the fallback JSON Feed requires.
-- **Replies** (RFC-17). A reply in the owner's feed is a share with comment: `_source.inReplyTo` is the item address of the answered post, and `content_html` starts with a share card of it (`cardHtml()`, see [Cards](#cards)), followed by the owner's text. The library stores `content_html` as the app passes it: it adds no "In reply to …" line, and removes none.
+- **Archive fields** ([JSON Feed Archives](https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md)). Archive links, numbers and indexes are in `_archive`, written by the server; `_pups` holds only the marker.
+- **Ids** are 16 random URL-safe characters unless given; `date_published` defaults to now; `markdown` goes into `_source.markdown` (JSON Feed Source), with `content_text` as the fallback JSON Feed requires.
+- **Replies** (Sharing and Linking). A reply in the owner's feed is a share with comment: `_source.inReplyTo` is the item address of the answered post, and `content_html` starts with a share card of it (`cardHtml()`, see [Cards](#cards)), followed by the owner's text. The library stores `content_html` as the app passes it: it adds no "In reply to …" line, and removes none.
 
 ### `Mentions`
 
-Sends webmentions ([RFC-11](https://github.com/bigwide-net/RFCs/blob/main/RFC-11-Mentions.md) mentions, [RFC-4](https://github.com/bigwide-net/RFCs/blob/main/RFC-4-Feed-Submissions.md) submissions). `session.mentions` shares one instance, and its discovery cache, across the session's feeds; `new Mentions({ fetch, retryDelays, visibilityDelays })` works without a session.
+Sends webmentions ([mentions](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Mentions.md) and [feed submissions](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Feed-Submissions.md)). `session.mentions` shares one instance, and its discovery cache, across the session's feeds; `new Mentions({ fetch, retryDelays, visibilityDelays })` works without a session.
 
 ```ts
 class Mentions {
@@ -482,15 +482,15 @@ class Mentions {
 }
 ```
 
-- **Handles** (RFC-11 "Handles") are found in the title and the visible text of `content_html` (without `code`, `pre`, attribute values, and hidden elements), else in `content_text`. A small tokenizer reads the HTML, so it works without a DOM. A `/` directly between handles separates them (`@a.example/@b.example`); pups-php's receiver uses the same rules.
+- **Handles** (Mentions "Handles") are found in the title and the visible text of `content_html` (without `code`, `pre`, attribute values, and hidden elements), else in `content_text`. A small tokenizer reads the HTML, so it works without a DOM. A `/` directly between handles separates them (`@a.example/@b.example`); pups-php's receiver uses the same rules.
 - **Asking first.** `plan()` returns the accounts without sending anything (it reads only the feeds of answered items; with `discover`, also the `host-meta.json` of each domain, and drops those without an endpoint). The app shows them, and passes the confirmed list as the write's `mentions` option, `false` to post without mentions; `sendPlanned()` sends exactly that list once the post is visible.
-- **`plan()`** first reads the items the post and its previous version answer: if one is in a feed with `_submissions` (for an RFC-7 archive, those of its feed file), the post is an RFC-4 submission and nothing is sent. Otherwise the item's socialspec account (or the feed's, if the feed has no `_submissions`) gets a reply mention with the item as target, unless the item says `_commenting.notifyReplies: false` (RFC-4, RFC-11 "Opting out"), and every other named host a mention with its root URL as target. Never `me`, each host once, at most 20.
+- **`plan()`** first reads the items the post and its previous version answer: if one is in a feed with `_submissions` (for a PUPS Feeds archive, those of its feed file), the post is a submission and nothing is sent. Otherwise the item's socialspec account (or the feed's, if the feed has no `_submissions`) gets a reply mention with the item as target, unless the item says `_commenting.notifyReplies: false` (Feed Submissions, Mentions "Opting out"), and every other named host a mention with its root URL as target. Never `me`, each host once, at most 20.
 - **Sending**: `POST` with `source` and `target`, form-encoded, without credentials. `2xx` is `accepted`, other `4xx` `rejected` (with `message` and `code` from a JSON body), network errors, `5xx` and `429` `failed` after the `retryDelays` (10 s, 1 min, 5 min; a longer `Retry-After` up to 10 minutes). A browser can't read the answer of an endpoint without CORS headers: the request is sent again in `no-cors` mode, which a simple request allows, and reported as `unknown`.
 - **Feeds** with the option `mentions` call `waitForItem()` on the post's public file (polling without cache until the item is there, changed or gone, about half a minute at most), then `notifyAll()`, in the background; `PostResult.mentions` holds the promise. `feed.sendMentions(id)` sends again. `feed.submit(id)` is deprecated: comments don't belong in a feed for readers.
 
 ### `PupsComments`
 
-`session.comments`: the owner's RFC-4 submissions (comments, and posts to discussion groups), in comment feeds in the app's own directory (RFC-7 "Comment feeds"). Needs the `appdata` scope.
+`session.comments`: the owner's submissions (comments, and posts to discussion groups), in comment feeds in the app's own directory (PUPS Feeds "Comment feeds"). Needs the `appdata` scope.
 
 ```ts
 class PupsComments {
@@ -506,17 +506,17 @@ interface CommentResult { source: string; path: string; encrypted?: true; item: 
 commentFeedPath(target, date): Promise<string>   // 'b7b/8ec59ab09c61ab7b.json'
 ```
 
-- **The file** of a comment is `/appdata/<client-host>/comments/<hash3>/<hash>.json`, the layout RFC-7 recommends: `<hash>` is the first 16 hex characters of the SHA-256 of `<target host> <yyyymmddhh>`, the hour of `date_published` in UTC, and `<hash3>` its last three characters, which spread the files over at most 4,096 directories. Every device finds a comment's file from its target and date. A new file gets `title` "Comments by <host>", `home_page_url`, `feed_url` and the owner's socialspec account, so that targets with `requireSocialSpec` accept it; it has no `_pups` marker and isn't registered.
-- **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, `delete()` removes it, and keeps the file when it is empty: RFC-4 servers delete a comment only when its feed is readable and no longer has it, or answers 410, never on a 404.
-- **What it answers**: `_source.inReplyTo` in RFC-1's object form, `{ value: target, feedUrl, feedTitle }`.
-- **Submitting**: after each write, unless `submit: false`, the library waits until the public file shows the change, then sends the webmention with `source` = file URL + `#<id>` to the target's `_submissions.url`. It sends no RFC-11 mentions for comments.
-- **How the target takes comments** is read before anything is written, with `mentions.submissionTarget()`: from an archive or a comment feed, it follows `_archive.updates_url` and `_pups.inReplyTo` on the same host up to the feed file, which has the `_submissions`. `asOwner` reads with a read token (RFC-10), so the feed counts as restricted, as does one with `_access` other than `public`. With `known`, the app says how, and nothing is read.
-- **Encrypted comments** (RFC-19): one comment per file, with a random name. `/appdata/<client-host>/private/encrypted/<name>.json` is the readable copy and is written first; `/appdata/<client-host>/encrypted/<name>.json` is the JWE, written anew with a new key and iv by every submission, which waits until the public file shows that iv. The key exists only in memory. The webmention with `source_key` goes only to an https endpoint of a feed that announces `encryption`, without following redirects and without the `no-cors` fallback.
+- **The file** of a comment is `/appdata/<client-host>/comments/<hash3>/<hash>.json`, the layout PUPS Feeds recommends: `<hash>` is the first 16 hex characters of the SHA-256 of `<target host> <yyyymmddhh>`, the hour of `date_published` in UTC, and `<hash3>` its last three characters, which spread the files over at most 4,096 directories. Every device finds a comment's file from its target and date. A new file gets `title` "Comments by <host>", `home_page_url`, `feed_url` and the owner's socialspec account, so that targets with `requireSocialSpec` accept it; it has no `_pups` marker and isn't registered.
+- **Writing** is read-modify-write with fresh reads and ETags (`session.update()`): `post()` adds the item at the top, `edit()` replaces it, keeping `id`, `date_published` and `_source.inReplyTo` and setting `date_modified`, `delete()` removes it, and keeps the file when it is empty: Feed Submissions servers delete a comment only when its feed is readable and no longer has it, or answers 410, never on a 404.
+- **What it answers**: `_source.inReplyTo` in JSON Feed Source's object form, `{ value: target, feedUrl, feedTitle }`.
+- **Submitting**: after each write, unless `submit: false`, the library waits until the public file shows the change, then sends the webmention with `source` = file URL + `#<id>` to the target's `_submissions.url`. It sends no mentions for comments.
+- **How the target takes comments** is read before anything is written, with `mentions.submissionTarget()`: from an archive or a comment feed, it follows `_archive.updates_url` and `_pups.inReplyTo` on the same host up to the feed file, which has the `_submissions`. `asOwner` reads with a read token (Identity Tokens), so the feed counts as restricted, as does one with `_access` other than `public`. With `known`, the app says how, and nothing is read.
+- **Encrypted comments** (Encrypted Submissions): one comment per file, with a random name. `/appdata/<client-host>/private/encrypted/<name>.json` is the readable copy and is written first; `/appdata/<client-host>/encrypted/<name>.json` is the JWE, written anew with a new key and iv by every submission, which waits until the public file shows that iv. The key exists only in memory. The webmention with `source_key` goes only to an https endpoint of a feed that announces `encryption`, without following redirects and without the `no-cors` fallback.
 - **When it encrypts**: by default for restricted feeds and those with `republish: "no"`, if they announce `encryption`; `republish: "summary"` can't be, since the abstract links to the full text. A restricted feed where it can't is refused with `unsupported`. `encrypt: false` publishes in the clear, for a restricted feed as `comments/unlisted/<random name>.json`, whose address can't be computed.
 
 ### Cards
 
-[RFC-17](https://github.com/bigwide-net/RFCs/blob/main/RFC-17-Sharing-and-Linking.md) cards describe another post in a post body: a share, a quote or a link. The library writes their HTML from data the app has; it doesn't fetch pages, and doesn't copy images.
+[Sharing and Linking](https://github.com/bigwide-net/RFCs/blob/main/Interactions/Sharing-and-Linking.md) cards describe another post in a post body: a share, a quote or a link. The library writes their HTML from data the app has; it doesn't fetch pages, and doesn't copy images.
 
 ```ts
 interface SharedPost {
@@ -533,11 +533,11 @@ sharedPostFromItem(item: FeedItem, feed: Record<string, unknown>, options?: { ur
 itemAddress(feedUrl: string, id: string): string
 ```
 
-- **`cardHtml()`** writes the patterns of RFC-17 "The patterns" exactly, as one line: a `blockquote` with `sharing-card h-cite` and `u-repost-of` (share, the default) or `u-quotation-of` (quote), and `cite` = `url`. A share and a link have the image, the source line (site · author · date), the title in `strong` and the summary; a quote has the passage (`options.quote`, HTML, inserted as it is) in `div.e-content`, then a line with the thumbnail, `—`, the title, and after a comma the site, author and date. Optional fields are left out with their separators, and without image there is no `img`. Site and author are `a` elements if their URLs are known (the author with `h-card`), else `span`; `data-feed-href` goes on the title's `u-url` (the item address) and the site's `a` (the feed) only if they are https URLs; `data-socialspec` only for a valid account. Without a title, the `u-url` link shows the URL and has no `p-name`. All text and attributes are escaped. The image keeps its size in a share, and is scaled to at most 240 pixels wide in a link and 120 in a quote, keeping the aspect ratio; without a known size, links and quotes get only `width`. The date's text is the day of the timestamp in its own offset, in `Intl`'s medium style for `lang` (default `en`: "Dec 9, 2026"). It throws `invalid_request` for a `url` that is no http(s) URL and a quote without `quote`.
-- **`sharedPostFromItem()`** follows RFC-17 "Where the data comes from" for JSON Feed: title from `title`; summary from `summary`, else the visible text of `content_html` without the cards in it (a share's card is not its text), else `content_text`, shortened to about 300 characters at a word boundary with "…"; image from `image` or `banner_image`; date from `date_published`, else `date_modified`; author from the item's first author, else the feed's (`authors`, or 1.0's `author`); socialspec from the item's `_source.accounts`, else the feed's if it has no `_submissions`; site from the feed's `title` and `home_page_url`. The item address is `options.address`, else `feed_url` (an RFC-13 archive's own URL, the preferred form), else the fetched `options.url`, + `#` + the id; `feedUrl` is an archive's `updates_url`, else the same feed URL. Relative URLs are made absolute against the item's page or the feed. `url` is the item's `url`, else the item address.
-- **`itemAddress()`** encodes the id as RFC-17 says: everything except the unreserved characters and `/?:@!$&'()*+,;=` as `%XX` of its UTF-8 bytes, also `%`. (Feeds' own addresses, `PostResult.url` and comment sources, use `encodeURIComponent`; readers decode both the same way.)
+- **`cardHtml()`** writes the patterns of Sharing and Linking "The patterns" exactly, as one line: a `blockquote` with `sharing-card h-cite` and `u-repost-of` (share, the default) or `u-quotation-of` (quote), and `cite` = `url`. A share and a link have the image, the source line (site · author · date), the title in `strong` and the summary; a quote has the passage (`options.quote`, HTML, inserted as it is) in `div.e-content`, then a line with the thumbnail, `—`, the title, and after a comma the site, author and date. Optional fields are left out with their separators, and without image there is no `img`. Site and author are `a` elements if their URLs are known (the author with `h-card`), else `span`; `data-feed-href` goes on the title's `u-url` (the item address) and the site's `a` (the feed) only if they are https URLs; `data-socialspec` only for a valid account. Without a title, the `u-url` link shows the URL and has no `p-name`. All text and attributes are escaped. The image keeps its size in a share, and is scaled to at most 240 pixels wide in a link and 120 in a quote, keeping the aspect ratio; without a known size, links and quotes get only `width`. The date's text is the day of the timestamp in its own offset, in `Intl`'s medium style for `lang` (default `en`: "Dec 9, 2026"). It throws `invalid_request` for a `url` that is no http(s) URL and a quote without `quote`.
+- **`sharedPostFromItem()`** follows Sharing and Linking "Where the data comes from" for JSON Feed: title from `title`; summary from `summary`, else the visible text of `content_html` without the cards in it (a share's card is not its text), else `content_text`, shortened to about 300 characters at a word boundary with "…"; image from `image` or `banner_image`; date from `date_published`, else `date_modified`; author from the item's first author, else the feed's (`authors`, or 1.0's `author`); socialspec from the item's `_source.accounts`, else the feed's if it has no `_submissions`; site from the feed's `title` and `home_page_url`. The item address is `options.address`, else `feed_url` (a JSON Feed archive's own URL, the preferred form), else the fetched `options.url`, + `#` + the id; `feedUrl` is an archive's `updates_url`, else the same feed URL. Relative URLs are made absolute against the item's page or the feed. `url` is the item's `url`, else the item address.
+- **`itemAddress()`** encodes the id as Sharing and Linking says: everything except the unreserved characters and `/?:@!$&'()*+,;=` as `%XX` of its UTF-8 bytes, also `%`. (Feeds' own addresses, `PostResult.url` and comment sources, use `encodeURIComponent`; readers decode both the same way.)
 - **`Mentions.sharedPost(ref)`** is for apps that have only the address: it reads the item with `findItem()` (also through the archives; `FoundItem.feed` is the feed document it read first) and maps it, with `ref` as item address and the `_submissions` of the feed file.
-- **Markdown.** A post with a card has no `_source.markdown` (RFC-17 "In RSS and Atom"): readers prefer Markdown, which can't carry a card. The library writes `_source.markdown` only when the app passes `markdown`; an app that writes a card passes `content_html` and a `content_text` with the card as a line with title and URL instead.
+- **Markdown.** A post with a card has no `_source.markdown` (Sharing and Linking "In RSS and Atom"): readers prefer Markdown, which can't carry a card. The library writes `_source.markdown` only when the app passes `markdown`; an app that writes a card passes `content_html` and a `content_text` with the card as a line with title and URL instead.
 
 ### Errors
 
@@ -563,15 +563,15 @@ type PupsErrorCode =
   // uploads, as in the RFC's error table
   | 'invalid_path' | 'invalid_token' | 'insufficient_scope' | 'not_found' | 'precondition_failed'
   | 'too_large' | 'unsupported_type' | 'insufficient_storage' | 'conflict' | 'rate_limited' | 'invalid_request'
-  // identity tokens (RFC-10)
+  // identity tokens
   | 'invalid_target'
-  // feeds (RFC-7)
+  // feeds (PUPS Feeds)
   | 'not_pups_controlled' | 'invalid_feed'
   // other
   | 'unsupported' | 'network' | 'aborted' | 'server_error'
 ```
 
-Upload error codes are the RFC's `error` values, so apps can switch on them directly. Errors detected before a request (an invalid path, a wrong type, an ungranted scope) use the same codes as the server would, so apps handle both the same way. Messages are written for developers and name the rule that failed, e.g. `Path segment ".htaccess" starts with a dot (RFC-6, Paths).`
+Upload error codes are the RFC's `error` values, so apps can switch on them directly. Errors detected before a request (an invalid path, a wrong type, an ungranted scope) use the same codes as the server would, so apps handle both the same way. Messages are written for developers and name the rule that failed, e.g. `Path segment ".htaccess" starts with a dot (PUPS, Paths).`
 
 ## Flows in detail
 
@@ -644,7 +644,7 @@ const accessToken = async () =>
 
 ### Lost refresh responses
 
-A refresh response can get lost: the server has rotated the refresh token, but the connection dropped before the library received the new one. RFC-6 keeps the replaced refresh token usable for a grace period of at least 60 seconds, as long as nothing from the new pair has been used. The library relies on exactly that, and nothing more:
+A refresh response can get lost: the server has rotated the refresh token, but the connection dropped before the library received the new one. PUPS keeps the replaced refresh token usable for a grace period of at least 60 seconds, as long as nothing from the new pair has been used. The library relies on exactly that, and nothing more:
 
 - **Prompt retries under the lock.** If a refresh fails with a network error, a timeout or a `5xx`, the library retries with the same refresh token while it still holds the lock, after 1, 4 and 15 seconds. No attempt starts later than 45 seconds after the first one, so all of them fall inside the 60 seconds the RFC guarantees. Other tabs wait for the lock and then use the result.
 - **Store before use.** The new tokens are written to the store before any of them is used. If writing fails, the library keeps the session in this tab's memory only and deletes the stored record, so that no tab sends the replaced token later, after the grace period, which would revoke the grant.
@@ -663,7 +663,7 @@ Then the request: each segment is encoded with `encodeURIComponent` and appended
 
 If the server declares `post_endpoint`, every write goes there instead, as `POST <post_endpoint>?method=PUT&path=<encoded path>` with the same headers and a raw body. Apps don't see the difference.
 
-**Dot segments.** `fetch` resolves `.` and `..` segments in a URL, also as `%2e`, before the request leaves the browser (WHATWG URL standard), and so may CDNs on the way. RFC-6 therefore applies the scope check to the resolved path. The library never relies on that: it rejects dot segments before building the URL, so the URL it sends always names exactly the path the app passed. In the `path` parameter of the POST fallback, which nothing resolves, the same check applies.
+**Dot segments.** `fetch` resolves `.` and `..` segments in a URL, also as `%2e`, before the request leaves the browser (WHATWG URL standard), and so may CDNs on the way. PUPS therefore applies the scope check to the resolved path. The library never relies on that: it rejects dot segments before building the URL, so the URL it sends always names exactly the path the app passed. In the `path` parameter of the POST fallback, which nothing resolves, the same check applies.
 
 The client-side checks mirror the server's rules for fast, clear errors. They never replace them: the server stays authoritative, and any server error is mapped to the same `PupsError` codes.
 
@@ -702,7 +702,7 @@ interface SessionRecord {
   refreshToken?: string
   createdAt: number
   lastUsedAt: number
-  readTokens?: Record<string, { token: string; expiresAt: number; renewAt: number }>   // RFC-10 read tokens by origin
+  readTokens?: Record<string, { token: string; expiresAt: number; renewAt: number }>   // read tokens by origin
 }
 ```
 
@@ -731,7 +731,7 @@ Browser storage cannot be made safe against code running on the app's own origin
 
 The real defences against XSS belong to the app, and the documentation spells them out: a strict Content Security Policy (`script-src 'self'`, no inline script), Trusted Types, no third-party scripts on pages that use the library, dependency hygiene. The owner can revoke the grant on the PUPS apps page at any time.
 
-Sender-constrained tokens ([DPoP](https://www.rfc-editor.org/rfc/rfc9449)) would close most of the gap: with a non-extractable signing key, a stolen token is useless outside the browser. RFC-6 lists DPoP as an open question; the store and token modules are designed so that a DPoP key can be added to the record later.
+Sender-constrained tokens ([DPoP](https://www.rfc-editor.org/rfc/rfc9449)) would close most of the gap: with a non-extractable signing key, a stolen token is useless outside the browser. PUPS lists DPoP as an open question; the store and token modules are designed so that a DPoP key can be added to the record later.
 
 ### Other stores
 
@@ -773,7 +773,7 @@ The backend redeems it at `tokenEndpoint` and checks `me` against `identityHosts
 
 ## Examples
 
-### RFC-4 comment
+### Feed Submissions comment
 
 ```ts
 const session = await pups.init() ?? await pups.login(domain, { scopes: ['appdata'] })
@@ -781,9 +781,9 @@ const { source, submission } = await session.comments.post({ target, content_htm
 // later: session.comments.edit(source, { content_html: fixed }), session.comments.delete(source)
 ```
 
-Comments go into comment feeds in the app's directory, one per target site and hour (RFC-7 "Comment feeds"), never into the owner's main feed. The documentation for this example also covers the RFC's warnings: `public_base` must be on the host of `me` for `requireSocialSpec`, and caching on `public_base` can make the submission fail.
+Comments go into comment feeds in the app's directory, one per target site and hour (PUPS Feeds "Comment feeds"), never into the owner's main feed. The documentation for this example also covers the RFC's warnings: `public_base` must be on the host of `me` for `requireSocialSpec`, and caching on `public_base` can make the submission fail.
 
-### A reply (RFC-17)
+### A reply (Sharing and Linking)
 
 ```ts
 const shared = await session.mentions.sharedPost(address)        // or sharedPostFromItem(item, feedDoc, { url }) if the app has the item
@@ -794,7 +794,7 @@ await session.feed(undefined, { mentions: true }).addPost({
 })
 ```
 
-A reply is a share with comment: the card names the answered post for every reader, and `inReplyTo` makes it a reply for readers and RFC-11 receivers. No `markdown`, no "In reply to …" line.
+A reply is a share with comment: the card names the answered post for every reader, and `inReplyTo` makes it a reply for readers and Mentions receivers. No `markdown`, no "In reply to …" line.
 
 ### SocialSpec profile
 
@@ -807,7 +807,7 @@ if (!session.canWrite('/.well-known/about.md')) return showMessage('Profile acce
 await session.update('/.well-known/about.md', () => markdown)
 ```
 
-### A poll vote as the owner (RFC-10)
+### A poll vote as the owner (Identity Tokens)
 
 ```ts
 const server = await pups.discover(domain)
@@ -819,7 +819,7 @@ voteButton.onclick = () => session.fetchAsOwner('https://polls.example.com/polls
 })
 ```
 
-### Subscribing to a personal feed (RFC-10)
+### Subscribing to a personal feed (Restricted Feeds)
 
 ```ts
 const link = (await fetchHostMeta(site)).links.find(l => l.rel == FEED_REL)      // or a pasted feed URL
@@ -832,7 +832,7 @@ subscribe(link.href, { as: session.handle })                                    
 // unsubscribe: session.forgetReadToken(link.href), once no other feed there is read as the user
 ```
 
-### A blog feed (RFC-7)
+### A blog feed (PUPS Feeds)
 
 ```ts
 const session = await pups.loginWithPopup(domain, { scopes: feedScopes() })
@@ -850,15 +850,15 @@ The documentation has one page with everything the app must provide:
 3. **A Content Security Policy** that allows `connect-src` to any HTTPS origin (the user's server is unknown in advance), and keeps `script-src` strict.
 4. **Telling the user what is public.** Everything written is public, including `/appdata/`. Apps must not upload secrets or private data.
 
-**Local development.** RFC-6 accepts loopback redirect URIs (`http://127.0.0.1/…`, `http://[::1]/…`) from any app and ignores their port, because a server can't tell a native app from a browser app on a local dev server. The PUPS server still has to fetch the client metadata document, so that can't be on the developer's machine. Developers publish a development `client.json` on a public host, e.g. `https://app.example/oauth/dev-client.json`, that lists `http://127.0.0.1/callback`, and run the dev server on `127.0.0.1` with any port. The consent screen then tells the owner that the app runs on their computer. The library accepts an `http://127.0.0.1` or `http://[::1]` `redirectUri`, never `localhost`, and no other plain-HTTP URI. A development `client_id` should live on its own path, so production users never see a client that redirects to `127.0.0.1`.
+**Local development.** PUPS accepts loopback redirect URIs (`http://127.0.0.1/…`, `http://[::1]/…`) from any app and ignores their port, because a server can't tell a native app from a browser app on a local dev server. The PUPS server still has to fetch the client metadata document, so that can't be on the developer's machine. Developers publish a development `client.json` on a public host, e.g. `https://app.example/oauth/dev-client.json`, that lists `http://127.0.0.1/callback`, and run the dev server on `127.0.0.1` with any port. The consent screen then tells the owner that the app runs on their computer. The library accepts an `http://127.0.0.1` or `http://[::1]` `redirectUri`, never `localhost`, and no other plain-HTTP URI. A development `client_id` should live on its own path, so production users never see a client that redirects to `127.0.0.1`.
 
 ## Command line tool
 
-The package also contains `pups`, a command line tool built on the same core. It is a native app in RFC-6 terms and doubles as a test of the library outside the browser.
+The package also contains `pups`, a command line tool built on the same core. It is a native app in PUPS terms and doubles as a test of the library outside the browser.
 
 - **Client identity.** The user names a client domain they control, e.g. `tim.example.app`. The `client_id` is `https://<client-domain>/pups-cli.json` (or any URL given in full). `pups client-metadata <client-domain>` prints the document to publish there, listing `http://127.0.0.1/callback` and `http://[::1]/callback`; `pups check-client` verifies it, and `pups login` runs the same check first, because otherwise the server would show an error page and the CLI would wait in vain.
-- **Login.** `pups login <domain> -c <client-domain>` listens on a random port of `127.0.0.1`, builds the authorization URL with `createAuthorization()` and redirect URI `http://127.0.0.1:<port>/callback`, opens the system browser (or prints the URL with `--no-browser`), receives the redirect, and finishes with `completeAuthorization()`. RFC-6 ignores the port of loopback redirects, so one entry in the client metadata document covers every port. The callback page has no scripts or external resources and sends `Referrer-Policy: no-referrer`.
-- **Commands.** `whoami`, `put` (several files, `--to` file or directory, `-` for stdin, `--create`, `--if-match`, `--content-type`), `get`, `rm`, `url`, `link add|remove`, `property set`, `identity-token <origin> [--read]` (RFC-10), `logout [--keep-grant]`, `sessions`. `--json` gives machine-readable output. Exit codes: 0 success, 1 error, 2 usage.
+- **Login.** `pups login <domain> -c <client-domain>` listens on a random port of `127.0.0.1`, builds the authorization URL with `createAuthorization()` and redirect URI `http://127.0.0.1:<port>/callback`, opens the system browser (or prints the URL with `--no-browser`), receives the redirect, and finishes with `completeAuthorization()`. PUPS ignores the port of loopback redirects, so one entry in the client metadata document covers every port. The callback page has no scripts or external resources and sends `Referrer-Policy: no-referrer`.
+- **Commands.** `whoami`, `put` (several files, `--to` file or directory, `-` for stdin, `--create`, `--if-match`, `--content-type`), `get`, `rm`, `url`, `link add|remove`, `property set`, `identity-token <origin> [--read]` (Identity Tokens), `logout [--keep-grant]`, `sessions`. `--json` gives machine-readable output. Exit codes: 0 success, 1 error, 2 usage.
 - **Credentials** are kept by `FileTokenStore` in `~/.config/pups/sessions.json` (or `$XDG_CONFIG_HOME/pups`, `$PUPS_CONFIG_DIR`), mode 0600 in a 0700 directory, written atomically through a temporary file. That is how tools like `gh` keep credentials; an OS keychain would need native dependencies.
 - **Known limit.** Web Locks only coordinate within one process. Two `pups` processes refreshing the same session at once would make the server revoke the grant, so the documentation says not to run them in parallel, and `put` takes many files at once. A lock file would close this gap later.
 
@@ -873,7 +873,7 @@ pups-client/
     host-meta.ts              HostMetaEditor
     discovery.ts
     oauth.ts
-    identity.ts               RFC-10 token exchange
+    identity.ts               identity token exchange
     scopes.ts
     paths.ts
     file-types.ts             extension table, shared with tests
@@ -906,14 +906,14 @@ pups-client/
 ```
 
 - **Build**: `tsc` emits ESM modules and declarations; a bundler can add a single-file build for CDNs later. ES2022, no polyfills, `sideEffects: false`.
-- **Package**: `exports` with `types` and `import`; published to npm with provenance. Versions are `0.x` while RFC-6 is a draft; the README states which `spec_version` each release implements.
+- **Package**: `exports` with `types` and `import`; published to npm with provenance. Versions are `0.x` while PUPS is a draft; the README states which `spec_version` each release implements.
 - **Code style**: strict TypeScript, short code, `==` where types match, no default exports.
 
 ## Documentation
 
 - **README**: what PUPS is in three sentences, install, the quick start above, links.
-- **Guides**: connecting an app (redirect vs popup), writing files and handling conflicts, sign-in with the domain (browser and backend), RFC-4 comments, SocialSpec profiles, `host-meta.json`, logout and revocation, security for app developers (storage threat model, CSP, callback page), local development, error reference.
-- **API reference**: TypeDoc from TSDoc. Every exported symbol documents what it does, what it throws, and which RFC-6 section it implements, with a link.
+- **Guides**: connecting an app (redirect vs popup), writing files and handling conflicts, sign-in with the domain (browser and backend), Feed Submissions comments, SocialSpec profiles, `host-meta.json`, logout and revocation, security for app developers (storage threat model, CSP, callback page), local development, error reference.
+- **API reference**: TypeDoc from TSDoc. Every exported symbol documents what it does, what it throws, and which PUPS section it implements, with a link.
 - **Examples** that run as they are, and that the e2e tests run too.
 
 ## Testing
@@ -921,7 +921,7 @@ pups-client/
 - **Unit** (Vitest, `fake-indexeddb`, mocked `fetch`): domain normalization, config validation, scope validation and `'appdata'` expansion, every path rule (including `%2e%2e`, `feed.php.json`, trailing dots, the `/.well-known/` exception), the extension table, PKCE against RFC 7636 test vectors, callback handling (`state`, `iss`, `error`), `me` verification including the rediscovery case, error mapping for each status.
 - **Token lifecycle**: expiry and refresh, `401` retry exactly once, permanent vs temporary refresh failures, the multi-tab race (two simulated tabs refresh at once and the server sees exactly one refresh request), and a lost refresh response (the mock server rotates the token but drops the response; the retry within 60 seconds keeps the session).
 - **Storage**: records are encrypted at rest (the raw IndexedDB value contains no token), the key is non-extractable, logout deletes before revoking.
-- **Integration**: a mock PUPS server implementing RFC-6, including `post_endpoint` mode and a server without `host_meta_endpoint`.
+- **Integration**: a mock PUPS server implementing PUPS, including `post_endpoint` mode and a server without `host_meta_endpoint`.
 - **End-to-end** (Playwright): full redirect and popup flows against the PUPS Cloudflare Worker, consent with dropped scopes, owner revocation detected by the client, two tabs, logout.
 
 ## Browser support
@@ -931,7 +931,7 @@ Required: `fetch`, Web Crypto (`subtle.digest`, AES-GCM), IndexedDB, `BroadcastC
 ## Open questions
 
 - **Package name.** `pups-client` or a scope such as `@bigwide/pups-client`?
-- **DPoP.** Once RFC-6 decides, add a non-extractable DPoP key to the session record.
+- **DPoP.** Once PUPS decides, add a non-extractable DPoP key to the session record.
 - **Upload progress.** `fetch` has no upload progress. An `onProgress` option would need `XMLHttpRequest` for large media. Worth it in version 1?
 - **Unconditional `put()`.** Keep it as a first-class method, or require an explicit `{ overwrite: true }` to steer apps towards `update()`?
 - **Required scopes.** Should `login()` accept `requiredScopes` and fail if the owner drops one of them, or is checking `canWrite()` enough?

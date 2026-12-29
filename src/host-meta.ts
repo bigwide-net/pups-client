@@ -16,12 +16,12 @@ export interface HostMetaLink {
   [field: string]: unknown
 }
 
-/** The link property that announces a feed's access level (RFC-10 "Announcing a feed"). */
+/** The link property that announces a feed's access level (Restricted Feeds "Announcing a feed"). */
 export const ACCESS_PROPERTY = 'https://bigwide.net/ns/access'
 
 /**
- * Who may read a feed (RFC-10 "Access levels"): `public` (everyone, no token), `restricted` (only domains on the
- * server's list), `personal` (every domain gets its own version, a token is required), `optional` (public, with a
+ * Who may read a feed (Restricted Feeds "Access levels"): `public` (everyone, no token), `restricted` (only domains on
+ * the server's list), `personal` (every domain gets its own version, a token is required), `optional` (public, with a
  * personal version for subscribers who send a token).
  */
 export type AccessLevel = 'public' | 'restricted' | 'personal' | 'optional'
@@ -50,13 +50,13 @@ export interface HostMetaDocument {
 /** Property URIs reserved for PUPS itself. */
 const PUPS_PROPERTY_PREFIX = 'https://bigwide.net/ns/pups#'
 
-/** Rels nobody may register through PUPS (RFC-6 "Links"). */
+/** Rels nobody may register through PUPS ("Links"). */
 const reservedRels = new Set([PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'me', 'authorization_endpoint', 'openid'])
 
 const maxPropertyLength = 2048
 
 /**
- * Edits `host-meta.json` through the server's `host_meta_endpoint` (RFC-6 "Editing host-meta.json").
+ * Edits `host-meta.json` through the server's `host_meta_endpoint` (PUPS "Editing host-meta.json").
  *
  * Apps may only add links to their own files, with the rels their scopes allow, and set the properties declared for
  * well-known paths they hold. Which rels are single-valued and which properties take URLs is known only to the
@@ -137,11 +137,11 @@ export class HostMetaEditor {
     options: { signal?: AbortSignal } = {}): Promise<void> {
     const { url } = this.#target(link.href)
     if (!this.allowsRel(link.rel, link.href))
-      throw new PupsError('insufficient_scope', `The granted scopes don't allow the rel "${link.rel}" for ${url} (RFC-6, Links).`)
+      throw new PupsError('insufficient_scope', `The granted scopes don't allow the rel "${link.rel}" for ${url} (PUPS, Links).`)
     const allowed = this.allowedLinkProperties(link.href)
     const bad = Object.keys(link.properties ?? {}).find(p => !allowed.includes(p))
     if (bad)
-      throw new PupsError('insufficient_scope', `The link property "${bad}" isn't allowed for ${url}. Allowed: ${allowed.join(', ') || 'none'} (RFC-6, Links).`)
+      throw new PupsError('insufficient_scope', `The link property "${bad}" isn't allowed for ${url}. Allowed: ${allowed.join(', ') || 'none'} (PUPS, Links).`)
     await this.#post({
       action: 'add', rel: link.rel, href: url, ...link.type ? { type: link.type } : {},
       ...link.titles ? { titles: link.titles } : {}, ...link.properties ? { properties: link.properties } : {},
@@ -173,9 +173,9 @@ export class HostMetaEditor {
    */
   async setProperty(property: string, value: string, options: { signal?: AbortSignal } = {}): Promise<void> {
     if (!this.allowedProperties().includes(property))
-      throw new PupsError('insufficient_scope', `The granted scopes don't allow setting "${property}". Allowed: ${this.allowedProperties().join(', ') || 'none'} (RFC-6, Properties).`)
+      throw new PupsError('insufficient_scope', `The granted scopes don't allow setting "${property}". Allowed: ${this.allowedProperties().join(', ') || 'none'} (PUPS, Properties).`)
     if (typeof value != 'string' || !value || value.length > maxPropertyLength || controlChars.test(value))
-      throw new PupsError('invalid_request', `A property value must be a non-empty string of at most ${maxPropertyLength} characters without control characters (RFC-6, Properties).`)
+      throw new PupsError('invalid_request', `A property value must be a non-empty string of at most ${maxPropertyLength} characters without control characters (PUPS, Properties).`)
     await this.#post({ action: 'set-property', property, value }, `Setting ${property}`, options.signal)
   }
 
@@ -187,9 +187,9 @@ export class HostMetaEditor {
     const session = this.#session
     const path = /^[a-z][a-z0-9+.-]*:/i.test(href) ? pathFromPublicUrl(session.server, href) : session.resolve(href)
     if (!path || !session.canWrite(path))
-      throw new PupsError('insufficient_scope', `"${href}" is not a file inside the scopes granted to this app. Links may only point to the app's own files (RFC-6, Links).`)
+      throw new PupsError('insufficient_scope', `"${href}" is not a file inside the scopes granted to this app. Links may only point to the app's own files (PUPS, Links).`)
     if (session.isPrivate(path))
-      throw new PupsError('insufficient_scope', `"${href}" is private: it has no public URL and can't be linked (RFC-6, Private areas).`)
+      throw new PupsError('insufficient_scope', `"${href}" is private: it has no public URL and can't be linked (PUPS, Private areas).`)
     return { path, url: session.publicUrl(path) }
   }
 

@@ -6,25 +6,25 @@ import { pathFromPublicUrl } from './paths.js'
 import type { PupsSession } from './session.js'
 import { type InReplyTo, isObject, parseUrl, randomString, replyTarget } from './util.js'
 
-const RFC1_URL = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-1-Source-for-JSON-Feeds.md'
+const JSON_FEED_SOURCE_URL = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Source.md'
 const JSON_FEED = 'https://jsonfeed.org/version/1.1'
 
 type Signal = { signal?: AbortSignal }
 
-/** A comment, or a post to a discussion group: what an RFC-4 submission publishes. */
+/** A comment, or a post to a discussion group: what a submission publishes. */
 export interface CommentInput {
   /** The answered item, as feed URL plus `#<id>`; for a new post in a group, the group feed's URL. */
   target: string
   /**
-   * The title for `_source.inReplyTo.feedTitle` (RFC-1), which readers show as "In reply to …": for a post, the title of
-   * its feed; for a comment, the comment's title, or `null` if it has none, so that the reader names it. Pass it if the
-   * app has the target; otherwise `post()` reads the target.
+   * The title for `_source.inReplyTo.feedTitle` (JSON Feed Source), which readers show as "In reply to …": for a post,
+   * the title of its feed; for a comment, the comment's title, or `null` if it has none, so that the reader names it.
+   * Pass it if the app has the target; otherwise `post()` reads the target.
    */
   inReplyToTitle?: string | null
   title?: string
   content_html?: string
   content_text?: string
-  /** The text as Markdown, stored in `_source.markdown` (RFC-1), and as `content_text` if neither content is given. */
+  /** The text as Markdown, stored in `_source.markdown` (JSON Feed Source), and as `content_text` if neither content is given. */
   markdown?: string
   url?: string
   authors?: FeedAuthor[]
@@ -41,11 +41,11 @@ export interface CommentResult {
   source: string
   /** The comment feed, below `/appdata/<client-host>/comments/`, or `/appdata/<client-host>/encrypted/` for an encrypted comment. */
   path: string
-  /** The comment is published encrypted (RFC-19); the readable copy is in the app's private folder. */
+  /** The comment is published encrypted (Encrypted Submissions); the readable copy is in the app's private folder. */
   encrypted?: true
   /** The item as stored; for a deleted comment, as it was. */
   item: FeedItem
-  /** The RFC-4 submission; missing with `submit: false`. */
+  /** The submission; missing with `submit: false`. */
   submission?: Submission
 }
 
@@ -53,7 +53,7 @@ type SubmitOption = Signal & {
   /** Submit to the target after writing (default `true`). Show the target's terms of service before the first one. */
   submit?: boolean
   /**
-   * Read the target with the owner's identity (`session.fetchFeedAsOwner()`), as a restricted feed (RFC-18) needs it.
+   * Read the target with the owner's identity (`session.fetchFeedAsOwner()`), as a restricted feed needs it.
    * Only for a feed the user subscribed to as themselves. Needs the scope `identity-tokens`.
    */
   asOwner?: boolean
@@ -66,10 +66,11 @@ type SubmitOption = Signal & {
 
 type PostOption = SubmitOption & {
   /**
-   * Whether to publish the comment encrypted, so that only the target's server can read it (RFC-19). By default, it is
-   * if the target supports it and is restricted, or only delivers comments to its owner (`republish: "no"`). A
-   * restricted target without support is refused with `unsupported`, before anything is published. After the user agreed
-   * that everybody who finds the address can read the comment, pass `false`: it then gets a file with a random name.
+   * Whether to publish the comment encrypted, so that only the target's server can read it (Encrypted Submissions). By
+   * default, it is if the target supports it and is restricted, or only delivers comments to its owner (`republish:
+   * "no"`). A restricted target without support is refused with `unsupported`, before anything is published. After the
+   * user agreed that everybody who finds the address can read the comment, pass `false`: it then gets a file with a
+   * random name.
    */
   encrypt?: boolean
 }
@@ -83,7 +84,7 @@ async function sha256Hex(text: string): Promise<string> {
 
 /**
  * The comment feed for a comment on `target` published at `date`, relative to the comments directory, in the layout
- * RFC-7 recommends ("Comment feeds"): `<hash3>/<hash>.json`, where `<hash>` is the first 16 hex characters of the
+ * PUPS Feeds recommends ("Comment feeds"): `<hash3>/<hash>.json`, where `<hash>` is the first 16 hex characters of the
  * SHA-256 of `<target host> <yyyymmddhh>`, with the hour in UTC, and `<hash3>` its last three characters.
  * @throws {PupsError} `invalid_request` if `target` is not an http(s) URL or `date` is invalid.
  */
@@ -94,7 +95,7 @@ export async function commentFeedPath(target: string, date: Date | string): Prom
     if (url.protocol != 'https:' && url.protocol != 'http:') throw new Error()
     host = url.hostname
   } catch {
-    throw new PupsError('invalid_request', `"${target}" is not an http(s) URL, so it can't be the target of a comment (RFC-4).`)
+    throw new PupsError('invalid_request', `"${target}" is not an http(s) URL, so it can't be the target of a comment (Feed Submissions).`)
   }
   const time = new Date(date)
   if (isNaN(+time)) throw new PupsError('invalid_request', `"${date}" is not a valid date.`)
@@ -106,10 +107,10 @@ export async function commentFeedPath(target: string, date: Date | string): Prom
 const isFeed = (doc: unknown): doc is FeedDocument =>
   isObject(doc) && typeof doc.version == 'string' && doc.version.startsWith('https://jsonfeed.org/version/') && Array.isArray(doc.items)
 
-/** Stores Markdown in `_source.markdown` (RFC-1), with `content_text` as the fallback JSON Feed requires. */
+/** Stores Markdown in `_source.markdown` (JSON Feed Source), with `content_text` as the fallback JSON Feed requires. */
 function setMarkdown(item: FeedItem, markdown: string | null) {
   const { markdown: _old, ...source } = isObject(item._source) ? item._source : {}
-  item._source = markdown === null ? source : { about: RFC1_URL, ...source, markdown }
+  item._source = markdown === null ? source : { about: JSON_FEED_SOURCE_URL, ...source, markdown }
   if (markdown !== null && item.content_html === undefined) item.content_text = markdown
 }
 
@@ -119,8 +120,8 @@ function checkContent(item: FeedItem) {
 }
 
 /**
- * The owner's RFC-4 submissions (comments, and posts to discussion groups), kept in comment feeds in the app's own
- * directory, never in the owner's main feed (RFC-7 "Comment feeds"): one file per target site and hour,
+ * The owner's submissions (comments, and posts to discussion groups), kept in comment feeds in the app's own
+ * directory, never in the owner's main feed (PUPS Feeds "Comment feeds"): one file per target site and hour,
  * `/appdata/<client-host>/comments/<hash3>/<hash>.json`. Needs the `appdata` scope. Use `session.comments`.
  *
  * ```ts
@@ -142,8 +143,9 @@ export class PupsComments {
 
   /**
    * Publishes a comment: adds it at the top of its comment feed, which is created if needed, and submits it to the
-   * target, once it is visible at its public URL. Its `_source.inReplyTo` is RFC-1's object form: the target, its feed,
-   * and a title as `inReplyToTitle` describes, given or read from the target (left out if it can't be read).
+   * target, once it is visible at its public URL. Its `_source.inReplyTo` is JSON Feed Source's object form: the
+   * target, its feed, and a title as `inReplyToTitle` describes, given or read from the target (left out if it can't be
+   * read).
    * @throws {PupsError} `invalid_request` for a bad target or missing content; `invalid_feed` if the file holds
    *   something else; the errors of writing.
    */
@@ -155,14 +157,15 @@ export class PupsComments {
     checkContent(item)
     const info = await this.#target(target, options)
     const encrypt = this.#encrypts(target, info, options.encrypt)
-    item._source = { about: RFC1_URL, ...isObject(item._source) ? item._source : {}, inReplyTo: await this.#inReplyTo(target, inReplyToTitle, options) }
+    item._source = { about: JSON_FEED_SOURCE_URL, ...isObject(item._source) ? item._source : {}, inReplyTo: await this.#inReplyTo(target, inReplyToTitle, options) }
     if (encrypt) {
       const path = `${this.#encryptedPath}${randomString(16)}.json`
       const feedUrl = this.#session.publicUrl(path)
       await this.#session.create(this.#copyOf(path), { ...this.#newFeed(feedUrl), items: [item] }, { contentType: 'application/feed+json', signal: options.signal })
       return this.#result(feedUrl, path, item, options, false, info)
     }
-    // On a restricted feed without encryption, an address that nobody can guess is better than nothing (RFC-19).
+    // On a restricted feed without encryption, an address that nobody can guess is better than nothing (Encrypted
+    // Submissions).
     const path = info?.restricted ? `${this.#session.appDataPath}comments/unlisted/${randomString(16)}.json` : publicPath
     const feedUrl = this.#session.publicUrl(path)
     await this.#session.update(path, async file => {
@@ -182,7 +185,7 @@ export class PupsComments {
 
   /**
    * Changes a comment in its comment feed, keeping `id`, `date_published` and the target, sets `date_modified`, and
-   * submits it again with the same `source`. RFC-4 servers apply it only if the target allows edits.
+   * submits it again with the same `source`. Feed Submissions servers apply it only if the target allows edits.
    * @throws {PupsError} `not_found` if the comment doesn't exist.
    */
   async edit(source: string, changes: CommentChanges | ((item: FeedItem) => FeedItem), options: SubmitOption = {}): Promise<CommentResult> {
@@ -199,9 +202,10 @@ export class PupsComments {
   }
 
   /**
-   * Removes a comment from its comment feed and submits again with the same `source`, so that the RFC-4 server
-   * deletes the republished comment if the target allows it. A file whose last comment is removed stays, with no
-   * items: RFC-4 servers delete only when the feed is readable and no longer has the comment, never on a 404.
+   * Removes a comment from its comment feed and submits again with the same `source`, so that the Feed Submissions
+   * server deletes the republished comment if the target allows it. A file whose last comment is removed stays, with no
+   * items: Feed Submissions servers delete only when the feed is readable and no longer has the comment, never on a
+   * 404.
    * @throws {PupsError} `not_found` if the comment doesn't exist.
    */
   async delete(source: string, options: SubmitOption = {}): Promise<CommentResult> {
@@ -223,9 +227,9 @@ export class PupsComments {
   }
 
   /**
-   * Submits a comment to its target (RFC-4 "Submitting"), e.g. again after a failure. Waits until its feed shows the
-   * comment as it is now, or no longer shows it after a delete, so that the server doesn't fetch an older copy. An
-   * encrypted comment is encrypted and published again from the private copy, with a new key.
+   * Submits a comment to its target (Feed Submissions "Submitting"), e.g. again after a failure. Waits until its feed
+   * shows the comment as it is now, or no longer shows it after a delete, so that the server doesn't fetch an older
+   * copy. An encrypted comment is encrypted and published again from the private copy, with a new key.
    * @throws {PupsError} `unsupported` if the target takes no submissions, or no encrypted ones and the comment is encrypted.
    */
   submit(source: string, target: string, options: Signal & { deleted?: boolean; asOwner?: boolean; known?: SubmissionTarget } = {}): Promise<Submission> {
@@ -233,9 +237,9 @@ export class PupsComments {
   }
 
   /**
-   * Deletes the public file of an encrypted comment (RFC-19 "Cleaning up"): once `submissionStatus()` says `success` or
-   * `deleted`, never while it is `waiting` or `pending`. The private copy stays, for `edit()` and `delete()`, unless the
-   * comment was deleted. Does nothing for other comments, whose servers may read them again.
+   * Deletes the public file of an encrypted comment (Encrypted Submissions "Cleaning up"): once `submissionStatus()`
+   * says `success` or `deleted`, never while it is `waiting` or `pending`. The private copy stays, for `edit()` and
+   * `delete()`, unless the comment was deleted. Does nothing for other comments, whose servers may read them again.
    */
   async cleanUp(source: string, options: Signal = {}): Promise<void> {
     const { path, file: stored, encrypted } = this.#parse(source)
@@ -271,7 +275,7 @@ export class PupsComments {
     return `${this.#session.appDataPath}encrypted/`
   }
 
-  /** The readable copy of an encrypted comment feed, in the app's private folder (RFC-19 "The URL"). */
+  /** The readable copy of an encrypted comment feed, in the app's private folder (Encrypted Submissions "The URL"). */
   #copyOf(path: string) {
     return `${this.#session.privatePath}encrypted/${path.slice(this.#encryptedPath.length)}`
   }
@@ -281,7 +285,7 @@ export class PupsComments {
   }
 
   #unsupported(target: string) {
-    return new PupsError('unsupported', `The server of ${target.split('#')[0]} doesn't take encrypted comments (RFC-19). Unencrypted, everybody who finds the comment's address can read it.`)
+    return new PupsError('unsupported', `The server of ${target.split('#')[0]} doesn't take encrypted comments (Encrypted Submissions). Unencrypted, everybody who finds the comment's address can read it.`)
   }
 
   /**
@@ -294,13 +298,13 @@ export class PupsComments {
       return await this.#session.mentions.submissionTarget(target, { fetchFeed: this.#fetchFeed(options), signal: options.signal })
     } catch (e) {
       if (isPupsError(e) && (e.status == 401 || e.status == 403))
-        throw new PupsError('insufficient_scope', `${target.split('#')[0]} is restricted: ${options.asOwner ? 'the owner may not read it' : 'read it with asOwner'} (RFC-18).`, { status: e.status, cause: e })
+        throw new PupsError('insufficient_scope', `${target.split('#')[0]} is restricted: ${options.asOwner ? 'the owner may not read it' : 'read it with asOwner'} (Restricted Feeds).`, { status: e.status, cause: e })
       if ((options.submit ?? true) || isPupsError(e, 'aborted')) throw e
       return undefined
     }
   }
 
-  /** Whether to encrypt a comment (RFC-19 "What clients do"). Throws `unsupported` if it should be, and can't. */
+  /** Whether to encrypt a comment (Encrypted Submissions "What clients do"). Throws `unsupported` if it should be, and can't. */
   #encrypts(target: string, info: SubmissionTarget | undefined, wanted: boolean | undefined): boolean {
     // An abstract links to the full text, which must then be public.
     const possible = !!info?.encryption && info.submissions!.republish != 'summary'
@@ -318,9 +322,9 @@ export class PupsComments {
   }
 
   /**
-   * RFC-1's `inReplyTo` for a comment on `target`: with the feed of the answered item, and a title. Unless given, the
-   * title is read from the target: a comment's own title, if any (an item that answers something is a comment), else
-   * the feed's.
+   * JSON Feed Source's `inReplyTo` for a comment on `target`: with the feed of the answered item, and a title. Unless
+   * given, the title is read from the target: a comment's own title, if any (an item that answers something is a
+   * comment), else the feed's.
    */
   async #inReplyTo(target: string, title: string | null | undefined, options: SubmitOption): Promise<InReplyTo> {
     if (title === undefined) {
@@ -340,7 +344,7 @@ export class PupsComments {
       title: `Comments by ${host}`,
       home_page_url: `https://${host}/`,
       feed_url: feedUrl,
-      _source: { about: RFC1_URL, accounts: { socialspec: `@${host}` } },
+      _source: { about: JSON_FEED_SOURCE_URL, accounts: { socialspec: `@${host}` } },
       items: [],
     }
   }

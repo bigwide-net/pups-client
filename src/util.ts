@@ -111,17 +111,17 @@ export function parseUrl(value: unknown): URL | undefined {
   }
 }
 
-/** Whether `host` is `clientHost`, optionally with or without a leading `www.` (RFC-6 "Client identity"). */
+/** Whether `host` is `clientHost`, optionally with or without a leading `www.` (PUPS "Client identity"). */
 export const isSameHostOrWww = (host: string, clientHost: string) =>
   host == clientHost || host == `www.${clientHost}` || `www.${host}` == clientHost
 
-/** The loopback hosts RFC-6 accepts in redirect URIs. `localhost` is deliberately not one of them. */
+/** The loopback hosts PUPS accepts in redirect URIs. `localhost` is deliberately not one of them. */
 export const isLoopbackHost = (hostname: string) => hostname == '127.0.0.1' || hostname == '[::1]'
 
 /** Control characters: C0, DEL and C1. */
 export const controlChars = /[\u0000-\u001f\u007f-\u009f]/
 
-/** RFC-1's `_source.inReplyTo` in the object form, as the source namespace's `<source:inReplyTo feedUrl feedTitle>`. */
+/** JSON Feed Source's `_source.inReplyTo` in the object form, as the source namespace's `<source:inReplyTo feedUrl feedTitle>`. */
 export interface InReplyTo {
   /** What the item answers: a permalink, or a feed URL plus `#<id>`. */
   value: string
@@ -132,7 +132,7 @@ export interface InReplyTo {
   feedTitle?: string
 }
 
-/** What an item answers: its `_source.inReplyTo` (RFC-1), the string or the `value` of the object form. */
+/** What an item answers: its `_source.inReplyTo` (JSON Feed Source), the string or the `value` of the object form. */
 export function replyTarget(item: unknown): string | undefined {
   const v = isObject(item) && isObject(item._source) ? item._source.inReplyTo : undefined
   const value = isObject(v) ? v.value : v

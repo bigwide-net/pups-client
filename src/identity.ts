@@ -2,28 +2,29 @@ import type { PupsServer } from './discovery.js'
 import { PupsError, type PupsErrorCode } from './errors.js'
 import { fetchWithTimeout, isObject, parseUrl } from './util.js'
 
-/** The scope that lets an app get identity tokens (RFC-10). */
+/** The scope that lets an app get identity tokens. */
 export const IDENTITY_SCOPE = 'identity-tokens'
 export const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange'
 export const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token'
 export const JWT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:jwt'
 
-/** The scope of a read token (RFC-10 "Read tokens"). */
+/** The scope of a read token (Identity Tokens "Read tokens"). */
 export const READ_SCOPE = 'read'
-/** The longest lifetime RFC-10 allows: 300 seconds for a token for an action, 24 hours for a read token. */
+/** The longest lifetime Identity Tokens allows: 300 seconds for a token for an action, 24 hours for a read token. */
 const maxLifetime = { action: 300, read: 86_400 }
 
 const exchangeTimeoutMs = 10_000
 
 /**
  * Checks that `audience` is one `https` origin as the URL parser writes it, e.g. `https://polls.example.com`, without
- * path, `/`, query or fragment (RFC-10 "Token exchange"). The server checks the rest, e.g. that it is no IP address.
+ * path, `/`, query or fragment (Identity Tokens "Token exchange"). The server checks the rest, e.g. that it is no IP
+ * address.
  * @throws {PupsError} `invalid_target`
  */
 export function checkAudience(audience: string): void {
   const url = parseUrl(audience)
   if (url?.protocol != 'https:' || url.origin != audience)
-    throw new PupsError('invalid_target', `"${audience}" is not an audience for an identity token: it must be one https origin${url?.protocol == 'https:' ? `, here ${url.origin}` : ', such as https://polls.example.com'}, without path or "/" (RFC-10).`)
+    throw new PupsError('invalid_target', `"${audience}" is not an audience for an identity token: it must be one https origin${url?.protocol == 'https:' ? `, here ${url.origin}` : ', such as https://polls.example.com'}, without path or "/" (Identity Tokens).`)
 }
 
 /**
@@ -33,8 +34,8 @@ export function checkAudience(audience: string): void {
 export type ExchangeResult = { token: string; expiresIn: number } | { invalidGrant: true }
 
 /**
- * Exchanges an access token for an identity token at the token endpoint (RFC 8693, RFC-10 "Token exchange"), with
- * `read` for a read token (`scope=read`).
+ * Exchanges an access token for an identity token at the token endpoint (RFC 8693, Identity Tokens "Token exchange"),
+ * with `read` for a read token (`scope=read`).
  * @throws {PupsError} `insufficient_scope`, `invalid_target`, `rate_limited`, `unsupported`, `invalid_request`,
  *   `server_error`, `network`, `aborted`
  */
@@ -73,8 +74,8 @@ export async function exchangeToken(
     if (typeof access_token != 'string' || !access_token || (issued_token_type !== undefined && issued_token_type != JWT_TOKEN_TYPE))
       throw new PupsError('server_error', 'The token endpoint answered the token exchange without an identity token.', { status })
     if (read && scope != READ_SCOPE)
-      throw new PupsError('unsupported', `${server.issuer} answered with a token for an action instead of a read token: it doesn't issue read tokens (RFC-10, Read tokens).`, { status })
-    // The lifetime is the server's choice (RFC-10); without one, assume the shortest that makes sense.
+      throw new PupsError('unsupported', `${server.issuer} answered with a token for an action instead of a read token: it doesn't issue read tokens (Identity Tokens, Read tokens).`, { status })
+    // The lifetime is the server's choice (Identity Tokens); without one, assume the shortest that makes sense.
     const max = read ? maxLifetime.read : maxLifetime.action
     return { token: access_token, expiresIn: typeof expires_in == 'number' && expires_in > 0 ? Math.min(expires_in, max) : 60 }
   }
@@ -124,7 +125,7 @@ export function bearerChallenge(header: string | null | undefined): Record<strin
   return found
 }
 
-/** What a feed's server says about identity tokens (RFC-10 "The server's challenge"). */
+/** What a feed's server says about identity tokens (Restricted Feeds "The server's challenge"). */
 export interface IdentityChallenge {
   /**
    * `required` (on a `401`): the feed is `restricted` or `personal` and needs an identity token. `optional` (on a
@@ -143,9 +144,9 @@ export interface IdentityChallenge {
 
 /**
  * Reads the Bearer challenge (`identity`, `realm`, `error`) and the `application/problem+json` body of a response,
- * e.g. of a fetch of a feed without a token (RFC-10 "The server's challenge"). The body is read from a clone, so the
- * response stays usable. Use it to make an offer such as *Subscribe as @tim.example.com*, never to fetch with a token
- * on its own: only the user decides that. In browsers, the server must expose `WWW-Authenticate` with
+ * e.g. of a fetch of a feed without a token (Restricted Feeds "The server's challenge"). The body is read from a clone,
+ * so the response stays usable. Use it to make an offer such as *Subscribe as @tim.example.com*, never to fetch with a
+ * token on its own: only the user decides that. In browsers, the server must expose `WWW-Authenticate` with
  * `Access-Control-Expose-Headers`.
  * @returns undefined if the response has neither.
  */

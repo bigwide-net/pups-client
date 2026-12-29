@@ -1,13 +1,13 @@
 /**
- * Kept feeds for the mock server (RFC-7 "Kept feeds"): the server keeps the RFC-13 archives of feed files with the
- * `_pups` marker. A compact version of what pups-php does: PUT of a feed file applies its items to the archives,
+ * Kept feeds for the mock server (PUPS Feeds "Kept feeds"): the server keeps the JSON Feed archives of feed files with
+ * the `_pups` marker. A compact version of what pups-php does: PUT of a feed file applies its items to the archives,
  * POST adds, replaces or deletes a single item, and apps can't write archives.
  */
 type Doc = Record<string, any>
 type Item = Record<string, any>
 
-const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-13-JSON-Feed-Archives.md'
-const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/RFC-7-Feed-Publishing-with-PUPS.md'
+const ARCHIVE_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/Feed-Extensions/JSON-Feed-Archives.md'
+const FEED_SPEC = 'https://github.com/bigwide-net/RFCs/blob/main/PUPS/PUPS-Feeds.md'
 const MANAGED = ['version', 'home_page_url', 'feed_url', 'user_comment', 'next_url', 'items', '_archive']
 const FEED_ITEMS = 30
 const ARCHIVE_SIZE = 20

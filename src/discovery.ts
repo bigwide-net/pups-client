@@ -2,11 +2,11 @@ import { PupsError } from './errors.js'
 import { IDENTITY_SCOPE } from './identity.js'
 import { fetchWithTimeout, parseUrl } from './util.js'
 
-/** The link relation in `host-meta.json` that points to the PUPS configuration document. A placeholder in RFC-6 0.1. */
+/** The link relation in `host-meta.json` that points to the PUPS configuration document. A placeholder in PUPS 0.1. */
 export const PUPS_REL = 'https://bigwide.net/ns/personal-storage'
 /**
- * Link relation of the JWK Set in `host-meta.json` (RFC-10 "Announcing the keys"): servers that check an identity token
- * find the domain's keys through it. Only the server writes it, never an app.
+ * Link relation of the JWK Set in `host-meta.json` (Identity Tokens "Announcing the keys"): servers that check an
+ * identity token find the domain's keys through it. Only the server writes it, never an app.
  */
 export const IDENTITY_KEYS_REL = 'https://bigwide.net/ns/identity-keys'
 
@@ -15,7 +15,7 @@ export const SUPPORTED_SPEC_VERSIONS: readonly string[] = ['0.1']
 
 const discoveryTimeoutMs = 10_000
 
-/** An entry of `well_known_paths` (RFC-6 "Well-known paths"). */
+/** An entry of `well_known_paths` (PUPS "Well-known paths"). */
 export interface WellKnownPath {
   /** The scope path. Ends with `/` for a directory. */
   path: string
@@ -29,7 +29,7 @@ export interface WellKnownPath {
   linkProperties: string[]
 }
 
-/** The server software of a PUPS server (RFC-6 `implementation`). */
+/** The server software of a PUPS server (PUPS `implementation`). */
 export interface ServerImplementation {
   name: string
   version?: string
@@ -56,22 +56,22 @@ export interface PupsServer {
   /** Present only if the server can't accept `PUT` and `DELETE`; all writes then go here. */
   postEndpoint?: string
   /**
-   * Present if the server accepts RFC-4 comments on posts of the owner's feeds and writes them into the owner's inbox
-   * (RFC-6 "Built-in receiver"). Feeds opt in with `feed.enableComments()`.
+   * Present if the server accepts Feed Submissions comments on posts of the owner's feeds and writes them into the
+   * owner's inbox (PUPS "Built-in receiver"). Feeds opt in with `feed.enableComments()`.
    */
   commentEndpoint?: string
   /**
-   * Whether the server keeps feeds with the RFC-7 marker (`kept_feeds`): it writes their archives, and takes single
-   * items by POST. `PupsFeed` needs it to post.
+   * Whether the server keeps feeds with the PUPS Feeds marker (`kept_feeds`): it writes their archives, and takes
+   * single items by POST. `PupsFeed` needs it to post.
    */
   keptFeeds: boolean
   /**
    * The `jwks_uri` of the configuration document, if it has one. Informational: the keys that count are those that
-   * the domain's `host-meta.json` links (RFC-10 "Announcing the keys"), and apps never need them.
+   * the domain's `host-meta.json` links (Identity Tokens "Announcing the keys"), and apps never need them.
    */
   jwksUri?: string
   /**
-   * Whether the server issues identity tokens (RFC-10): it lists `identity-tokens` in `scopes_supported`. Check it
+   * Whether the server issues identity tokens: it lists `identity-tokens` in `scopes_supported`. Check it
    * before asking for the scope `identity-tokens`.
    */
   identityTokens: boolean
@@ -93,7 +93,7 @@ export interface PupsServer {
 
 /**
  * Normalizes what the user typed (`tim.example.com`, `https://tim.example.com/some/page`) to `https://<host>/`,
- * as RFC-6 "Starting point" requires: HTTPS, lowercase host, IDNs in ASCII form, no port, path, query or fragment.
+ * as PUPS "Starting point" requires: HTTPS, lowercase host, IDNs in ASCII form, no port, path, query or fragment.
  * @throws {PupsError} `invalid_domain`
  */
 export function normalizeDomain(input: string): string {
@@ -127,7 +127,7 @@ async function fetchJson(fetchFn: typeof fetch, url: string, signal: AbortSignal
 }
 
 /**
- * Discovers the PUPS server of a domain (RFC-6 "Discovery"): fetches `/.well-known/host-meta.json`, follows the
+ * Discovers the PUPS server of a domain (PUPS "Discovery"): fetches `/.well-known/host-meta.json`, follows the
  * PUPS link, and validates the configuration document.
  */
 export async function discover(domain: string, fetchFn: typeof fetch, signal?: AbortSignal): Promise<PupsServer> {
@@ -152,7 +152,7 @@ export async function discover(domain: string, fetchFn: typeof fetch, signal?: A
 }
 
 /**
- * Validates a configuration document (RFC-6 "Configuration document"). Unknown fields are kept in `raw` and
+ * Validates a configuration document (PUPS "Configuration document"). Unknown fields are kept in `raw` and
  * otherwise ignored.
  * @throws {PupsError} `invalid_server_config`, `unsupported_server_version`
  */

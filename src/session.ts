@@ -64,7 +64,7 @@ export interface StoredFile {
   json<T = unknown>(): Promise<T>
 }
 
-/** An identity token (RFC-10), as `identityToken()` returns it. */
+/** An identity token, as `identityToken()` returns it. */
 export interface IdentityToken {
   /** The token, a JWT, to send as `Authorization: Bearer <token>`. */
   token: string
@@ -105,7 +105,7 @@ export class PupsSession {
   /** The app's own directory, `/appdata/<client-host>/`. */
   readonly appDataPath: string
   /**
-   * The app's private folder, `/appdata/<client-host>/private/` (RFC-6 "Private areas"). Only this app can read the
+   * The app's private folder, `/appdata/<client-host>/private/` (PUPS "Private areas"). Only this app can read the
    * files in it; relative paths starting with `private/` are in it.
    */
   readonly privatePath: string
@@ -135,7 +135,7 @@ export class PupsSession {
   }
 
   /**
-   * Sends webmentions: RFC-11 mentions to domains, RFC-4 submissions to feeds. Shared by the session's feeds, so
+   * Sends webmentions: mentions to domains, submissions to feeds. Shared by the session's feeds, so
    * that they share the discovery cache.
    */
   get mentions(): Mentions {
@@ -143,8 +143,8 @@ export class PupsSession {
   }
 
   /**
-   * The owner's comments and posts to discussion groups (RFC-4 submissions), kept in comment feeds in the app's own
-   * directory, never in a feed for readers (RFC-7 "Comment feeds"). Needs the `appdata` scope.
+   * The owner's comments and posts to discussion groups (submissions), kept in comment feeds in the app's own
+   * directory, never in a feed for readers (PUPS Feeds "Comment feeds"). Needs the `appdata` scope.
    */
   get comments(): PupsComments {
     return this.#comments ??= new PupsComments(this)
@@ -162,7 +162,7 @@ export class PupsSession {
 
   /**
    * The owner's handle, `@<host>`, e.g. `@tim.example.com`. Show it wherever the app says that something is done as
-   * the owner, e.g. next to an action that uses an identity token (RFC-10 "Using identity tokens in an app").
+   * the owner, e.g. next to an action that uses an identity token (Identity Tokens "Using identity tokens in an app").
    */
   get handle(): string {
     return `@${new URL(this.me).hostname}`
@@ -219,7 +219,7 @@ export class PupsSession {
   }
 
   /**
-   * Whether `path` is private (RFC-6 "Private areas"): in the app's private folder `private/`, or in `/pups/private/`.
+   * Whether `path` is private (PUPS "Private areas"): in the app's private folder `private/`, or in `/pups/private/`.
    * Private files can be read only with this session's token, and have no public URL.
    */
   isPrivate(path: string): boolean {
@@ -245,12 +245,12 @@ export class PupsSession {
   }
 
   /**
-   * Reads a file from `storage_base`. By default this is a fresh read (RFC-6 "Fresh reads"): it carries the access
+   * Reads a file from `storage_base`. By default this is a fresh read (PUPS "Fresh reads"): it carries the access
    * token, so that no cache between the app and the server can answer with an old version, and it returns the
    * latest write. For public files the token grants nothing else. Use the ETag of the result for `replace()`; ETags
    * from `public_base` may come from a CDN.
    *
-   * Private files (RFC-6 "Private areas"), in the app's private folder `private/` or in `/pups/private/`, are read
+   * Private files (PUPS "Private areas"), in the app's private folder `private/` or in `/pups/private/`, are read
    * the same way, and need a `write:` or `read:` scope that covers them.
    *
    * With `fresh: false` the request carries no token. It may then be answered from a cache, but works without a
@@ -265,7 +265,7 @@ export class PupsSession {
     const fresh = options.fresh ?? true
     if (isPrivate(absolute)) {
       if (!fresh)
-        throw new PupsError('invalid_request', `${absolute} is private: it can only be read with the session's token, so fresh: false is not possible (RFC-6, Private areas).`)
+        throw new PupsError('invalid_request', `${absolute} is private: it can only be read with the session's token, so fresh: false is not possible (PUPS, Private areas).`)
       if (!scopesAllowReading(this.scopes, absolute)) {
         const granted = readScopePaths(this.scopes)
         throw new PupsError('insufficient_scope', `${absolute} is private and outside the granted scopes (${granted.length ? granted.join(', ') : 'none that allow reading private files'}).`)
@@ -316,7 +316,7 @@ export class PupsSession {
   }
 
   /**
-   * Changes a file safely when others may change it too (RFC-6 "Concurrency"): reads it, passes it to `change`,
+   * Changes a file safely when others may change it too (PUPS "Concurrency"): reads it, passes it to `change`,
    * and writes the result with `If-Match` (or `If-None-Match: *` if there was no file). If someone else wrote in
    * between, it starts again, up to `maxAttempts` times (default 5).
    *
@@ -334,7 +334,7 @@ export class PupsSession {
     for (let attempt = 1; ; attempt++) {
       const current = await this.get(path, options)
       if (current && !current.etag)
-        throw new PupsError('server_error', `The server sends no ETag for ${current.path}, so it can't be changed safely. It must expose the ETag header to browsers (RFC-6, CORS).`)
+        throw new PupsError('server_error', `The server sends no ETag for ${current.path}, so it can't be changed safely. It must expose the ETag header to browsers (PUPS, CORS).`)
       const body = await change(current)
       // `null` is a valid JSON body; only undefined means "no change".
       if (body === undefined) return
@@ -348,7 +348,7 @@ export class PupsSession {
 
   /**
    * Sends a JSON value with POST to a file at `storage_base` (through the POST fallback with `method=POST`, if the
-   * server declares one): how apps send single items to a kept feed (RFC-7 "Posting items").
+   * server declares one): how apps send single items to a kept feed (PUPS Feeds "Posting items").
    * @returns the status and the JSON body of the response.
    */
   async post(path: string, value: JsonBody, options: { signal?: AbortSignal } = {}): Promise<{ status: number; body: unknown }> {
@@ -370,7 +370,7 @@ export class PupsSession {
   }
 
   /**
-   * A feed on the owner's domain, maintained according to RFC-7: the main feed `/feed.json` without a name, or the
+   * A feed on the owner's domain, maintained according to PUPS Feeds: the main feed `/feed.json` without a name, or the
    * named feed `/feed/<name>.json`. The session needs the feed's scopes, see `feedScopes()`.
    * @throws {PupsError} `invalid_request` for an invalid name.
    */
@@ -384,7 +384,7 @@ export class PupsSession {
   }
 
   /**
-   * Gets an identity token (RFC-10): a signed token that proves to `audience` that the owner acts through this app.
+   * Gets an identity token: a signed token that proves to `audience` that the owner acts through this app.
    * Needs the scope `identity-tokens`. Renews the access token first if needed.
    *
    * A token for an action (the default) lives about a minute: get a new one for every request and send it only in
@@ -392,9 +392,9 @@ export class PupsSession {
    * as done with their identity at that server, showing {@link handle} and the server, never in the background.
    * `fetchAsOwner()` does all of this for one request.
    *
-   * With `read: true`, a read token (RFC-10 "Read tokens"): good only for fetching feeds, for up to 24 hours. It is
-   * kept for its origin as safely as the access token and handed out again until shortly before it expires. Ask for
-   * one only for a feed the user subscribed to as themselves; `fetchFeedAsOwner()` uses it. Never send it with an
+   * With `read: true`, a read token (Identity Tokens "Read tokens"): good only for fetching feeds, for up to 24 hours.
+   * It is kept for its origin as safely as the access token and handed out again until shortly before it expires. Ask
+   * for one only for a feed the user subscribed to as themselves; `fetchFeedAsOwner()` uses it. Never send it with an
    * action.
    * @param audience the origin of the URL the request goes to, e.g. `https://polls.example.com`, taken from that URL.
    * @throws {PupsError} `unsupported` if the server doesn't issue identity tokens (or read tokens); `insufficient_scope`
@@ -416,7 +416,7 @@ export class PupsSession {
   }
 
   /**
-   * Sends one request as the owner (RFC-10): gets a new identity token for the origin of `url` and sends it as
+   * Sends one request as the owner (Identity Tokens): gets a new identity token for the origin of `url` and sends it as
    * `Authorization: Bearer <token>`. The PUPS access token is never sent, and neither is a read token. Redirects are
    * not followed (`redirect: 'manual'`), so that the token goes nowhere else; the response is returned as it is, in
    * browsers an opaque redirect with status 0. Use it only for an action the user took, see `identityToken()`.
@@ -431,9 +431,10 @@ export class PupsSession {
   }
 
   /**
-   * Fetches a feed as the owner (RFC-10 "Personal feeds"), with `GET` or `HEAD` and the read token for the origin of
-   * `url`, which it gets or renews as needed. After a `401` with `error="invalid_token"` it tries once more with a new
-   * read token. Redirects are not followed, so that the token reaches no other URL; the response is returned as it is.
+   * Fetches a feed as the owner (Restricted Feeds "Personal feeds"), with `GET` or `HEAD` and the read token for the
+   * origin of `url`, which it gets or renews as needed. After a `401` with `error="invalid_token"` it tries once more
+   * with a new read token. Redirects are not followed, so that the token reaches no other URL; the response is returned
+   * as it is.
    *
    * Only for a feed the user subscribed to as themselves: never because a feed, a link or a challenge asked for it.
    * Pass `If-None-Match` in `headers` for conditional polling.
@@ -445,7 +446,7 @@ export class PupsSession {
   async fetchFeedAsOwner(url: string | URL, init: { method?: 'GET' | 'HEAD'; headers?: HeadersInit; signal?: AbortSignal } = {}): Promise<Response> {
     const method = (init.method ?? 'GET').toUpperCase()
     if (method != 'GET' && method != 'HEAD')
-      throw new PupsError('invalid_request', `Read tokens are only for GET and HEAD of feeds, not ${method}; use fetchAsOwner() for actions (RFC-10, Read tokens).`)
+      throw new PupsError('invalid_request', `Read tokens are only for GET and HEAD of feeds, not ${method}; use fetchAsOwner() for actions (Identity Tokens, Read tokens).`)
     const target = new URL(url)
     let token = await this.identityToken(target.origin, { read: true, signal: init.signal })
     for (let attempt = 0; ; attempt++) {

@@ -56,7 +56,7 @@ describe('discovery', () => {
     const { config } = createMockServer().state
     const parse = (changes: Record<string, unknown>) => parseConfig({ ...config, ...changes }, 'https://tim.example.com/', ['tim.example.com'])
     expect(parse({}).identityTokens).toBe(true)
-    // The keys are announced in host-meta.json (RFC-10), so the document needs no jwks_uri.
+    // The keys are announced in host-meta.json (Identity Tokens), so the document needs no jwks_uri.
     const without = parse({ jwks_uri: undefined })
     expect([without.identityTokens, 'jwksUri' in without]).toEqual([true, false])
     const insecure = parse({ jwks_uri: 'http://tim.example.com/jwks.json' })
@@ -214,8 +214,8 @@ const problem = (status: number, detail: string, challenge: string) => new Respo
   { status, headers: { 'Content-Type': 'application/problem+json', 'WWW-Authenticate': challenge } })
 
 /**
- * A restricted feed at comments.example.org that checks tokens as RFC-10 says, against the claims the mock issued
- * (not signatures). `rejected` makes it reject single tokens by `jti`, as if they had expired.
+ * A restricted feed at comments.example.org that checks tokens as Identity Tokens says, against the claims the mock
+ * issued (not signatures). `rejected` makes it reject single tokens by `jti`, as if they had expired.
  */
 function restrictedFeed(mock: ReturnType<typeof createMockServer>, allowed = true) {
   const seen: { method: string; url: string; authorization: string | null }[] = []
