@@ -53,6 +53,8 @@ export interface PupsServer {
   wellKnownPaths: WellKnownPath[]
   /** Where apps edit `host-meta.json`; absent if the server can't write it. */
   hostMetaEndpoint?: string
+  /** Whether the server lets apps remove properties from `host-meta.json` (`property_removal`), see `hostMeta.removeProperty()`. */
+  propertyRemoval: boolean
   /** Present only if the server can't accept `PUT` and `DELETE`; all writes then go here. */
   postEndpoint?: string
   /**
@@ -224,6 +226,7 @@ export function parseConfig(json: unknown, domain: string, identityHosts: string
     scopesSupported,
     wellKnownPaths,
     ...hostMetaEndpoint ? { hostMetaEndpoint } : {},
+    propertyRemoval: raw.property_removal === true,
     ...postEndpoint ? { postEndpoint } : {},
     ...commentEndpoint ? { commentEndpoint } : {},
     keptFeeds: raw.kept_feeds === true,

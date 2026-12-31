@@ -154,8 +154,10 @@ export interface CommentPolicy {
   minLength?: number
   maxLength?: number
   requireSocialSpec?: boolean
-  allowEdit?: boolean
-  allowDelete?: boolean
+  /** Whether authors may edit a published comment: always, never, or for this number of minutes after its publication. */
+  allowEdit?: boolean | number
+  /** Whether they may delete it, like `allowEdit`. */
+  allowDelete?: boolean | number
   /** The comments a post may have, on all levels (Feed Submissions default 1000). */
   commentLimit?: number
   /** How deep replies are nested: 1 allows comments on posts only, 2 also replies to them (Feed Submissions default 5). */

@@ -18,6 +18,8 @@ export interface MockOptions {
   domain?: string
   postFallback?: boolean
   hostMetaEndpoint?: boolean
+  /** Whether apps may remove properties (`property_removal`). Default true. */
+  propertyRemoval?: boolean
   /** Whether the server has a built-in receiver for comments (`comment_endpoint`). */
   commentEndpoint?: boolean
   /** Lifetime of the access token from the code exchange. Refreshed access tokens live 3600 seconds. */
@@ -81,6 +83,7 @@ export function createMockServer(options: MockOptions = {}) {
       { path: '/pups/private/notes/' },
     ],
     ...options.hostMetaEndpoint ?? true ? { host_meta_endpoint: `${origin}/pups/host-meta` } : {},
+    ...options.propertyRemoval ?? true ? { property_removal: true } : {},
     ...options.postFallback ? { post_endpoint: `${origin}/pups/post` } : {},
     ...options.commentEndpoint ? { comment_endpoint: `${origin}/pups/comments` } : {},
     ...options.keptFeeds ?? true ? { kept_feeds: true } : {},
@@ -370,6 +373,10 @@ export function createMockServer(options: MockOptions = {}) {
       }
       if (body.action == 'remove') {
         hostMeta.links = hostMeta.links.filter(l => currentRel(l.rel) != body.rel || l.href != body.href)
+        return new Response(null, { status: 204 })
+      }
+      if (body.action == 'remove-property') {
+        delete hostMeta.properties[body.property!]
         return new Response(null, { status: 204 })
       }
       hostMeta.properties[body.property!] = body.value!

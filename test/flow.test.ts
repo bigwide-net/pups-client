@@ -341,6 +341,26 @@ describe('host-meta.json', () => {
     expect(await errorCode(session.hostMeta.setProperty('https://bigwide.net/ns/name', 'a\nb'))).toBe('invalid_request')
   })
 
+  it('removes properties it may set, only those of bigwide.net', async () => {
+    const name = 'https://bigwide.net/ns/name'
+    const { session, mock } = await connect({ scopes: ['write:/.well-known/about.md'] })
+    await session.hostMeta.setProperty(name, 'Tim')
+    mock.state.hostMeta.properties['https://bigwide.net/ns/banner'] = 'https://tim.example.com/b.jpg'
+    await session.hostMeta.removeProperty(name)
+    expect(mock.state.hostMeta.properties).toEqual({ 'https://bigwide.net/ns/banner': 'https://tim.example.com/b.jpg' })
+    // Not granted, PUPS's own, and one the server declares from another vocabulary.
+    session.server.wellKnownPaths.find(w => w.path == '/.well-known/about.md')!.properties.push('https://other.example/x')
+    expect(session.hostMeta.allowedProperties()).toContain('https://other.example/x')
+    for (const p of ['https://bigwide.net/ns/banner', 'https://bigwide.net/ns/pups#client', 'https://other.example/x'])
+      expect(await errorCode(session.hostMeta.removeProperty(p)), p).toBe('insufficient_scope')
+  })
+
+  it('says so when the server doesn\'t let apps remove properties', async () => {
+    const { session } = await connect({ scopes: ['write:/.well-known/about.md'], propertyRemoval: false })
+    expect(session.server.propertyRemoval).toBe(false)
+    expect(await errorCode(session.hostMeta.removeProperty('https://bigwide.net/ns/name'))).toBe('unsupported')
+  })
+
   it('adds pages with titles and link properties, and orders them', async () => {
     const { session, mock } = await connect({ scopes: ['write:/pups/pages/'] })
     const rel = 'https://bigwide.net/ns/pages', hidden = 'https://bigwide.net/ns/webpup-hidden'

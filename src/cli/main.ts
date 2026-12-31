@@ -31,6 +31,7 @@ Working with files (paths without leading "/" are in the app's own directory):
   pups url <path>                      Print the public URL of a path
   pups link add|remove <rel> <path>    Add or remove a host-meta.json link to one of your files
   pups property set <uri> <value>      Set a host-meta.json property
+  pups property remove <uri>           Remove a host-meta.json property
   pups identity-token <origin>         Print an identity token for <origin> (Identity Tokens, scope identity-tokens)
   pups logout [--keep-grant]           Forget the credentials and revoke the grant
   pups sessions                        List stored sessions
@@ -284,10 +285,12 @@ async function run(argv: string[]): Promise<number> {
 
     case 'property': {
       const [action, uri, value] = args
-      if (action != 'set' || !uri || value === undefined) throw new UsageError('Usage: pups property set <uri> <value>')
+      if (!uri || (action == 'set' ? value === undefined : action != 'remove' || value !== undefined))
+        throw new UsageError('Usage: pups property set <uri> <value>, or pups property remove <uri>')
       const session = await openSession()
-      await session.hostMeta.setProperty(uri, value)
-      info(`Set ${uri}`)
+      if (action == 'set') await session.hostMeta.setProperty(uri, value!)
+      else await session.hostMeta.removeProperty(uri)
+      info(`${action == 'set' ? 'Set' : 'Removed'} ${uri}`)
       return 0
     }
 

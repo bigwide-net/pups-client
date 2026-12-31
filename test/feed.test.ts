@@ -398,6 +398,9 @@ describe('comments', () => {
       republish: 'full',
     })
     expect(feed.comments(doc)).toBe('pups')
+    // Time limits (Feed Submissions "Time limits"), in minutes.
+    await feed.enableComments({ policy: { allowEdit: 15, allowDelete: true } })
+    expect(read(mock, '/feed.json')._submissions).toMatchObject({ policies: { comments: { allowEdit: 15, allowDelete: true } } })
     for (const republish of ['summary', 'no'] as const) {
       await feed.enableComments({ republish })
       expect(read(mock, '/feed.json')._submissions).toMatchObject({ republish })

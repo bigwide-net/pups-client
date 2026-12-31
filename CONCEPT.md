@@ -403,12 +403,14 @@ interface HostMetaEditor {
   addLink(link: { rel: string; href: string; type?: string }): Promise<void>
   removeLink(link: { rel: string; href: string }): Promise<void>
   setProperty(property: string, value: string): Promise<void>
+  removeProperty(property: string): Promise<void>
 }
 ```
 
 - `href` may be a path (`index.json` in the app's own directory, `/feed/photos.json`) or a full public URL. Paths are turned into public URLs with `publicUrl()`. Either way, the library checks that the file lies inside a granted scope.
 - `allowsRel()` and `allowedProperties()` follow the RFC: for a file under a well-known path, the `rels` and `properties` declared for that path in `wellKnownPaths`, if its scope is granted; for a file in the app's own directory, URI rels on the client host (with or without `www.`). Calls outside them fail with `insufficient_scope` before any request.
 - Some rules are known only to the server: which rels are **single-valued** and which properties take a **URL** as their value come from the bigwide.net list of well-known paths and are not in the configuration document. The library therefore can't check them in advance. A taken single-valued rel ends with `conflict`; a URL value outside the granted scope ends with `insufficient_scope` or `invalid_request`, as the server answers.
+- `removeProperty` removes only properties the session may also set, and only those of `https://bigwide.net/ns/`; others fail with `insufficient_scope` before any request. It throws `unsupported` if the server doesn't declare `property_removal` (`server.propertyRemoval`).
 - `setProperty` checks what it can: a non-empty string of at most 2,048 characters without control characters.
 - If `available` is false, every write method throws `unsupported`.
 
@@ -671,7 +673,7 @@ The access token is only ever sent to URLs that start with the server's `storage
 
 ### Editing `host-meta.json`
 
-`addLink`, `removeLink` and `setProperty` send `POST <host_meta_endpoint>` with the JSON body defined by the RFC (`action: 'add' | 'remove' | 'set-property'`). Status codes map to `PupsError`: `400` → `invalid_request`, `403` → `insufficient_scope`, `409` → `conflict`, `413` → `too_large`. The server does the read-modify-write on the file; the client doesn't retry `409`, because it means a single-valued rel is taken or the file is invalid, which the user has to resolve.
+`addLink`, `removeLink`, `setProperty` and `removeProperty` send `POST <host_meta_endpoint>` with the JSON body defined by the RFC (`action: 'add' | 'remove' | 'set-property' | 'remove-property'`). Status codes map to `PupsError`: `400` → `invalid_request`, `403` → `insufficient_scope`, `409` → `conflict`, `413` → `too_large`. The server does the read-modify-write on the file; the client doesn't retry `409`, because it means a single-valued rel is taken or the file is invalid, which the user has to resolve.
 
 ### Logout
 

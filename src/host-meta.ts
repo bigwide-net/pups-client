@@ -50,6 +50,9 @@ export interface HostMetaDocument {
 /** Property URIs reserved for PUPS itself. */
 const PUPS_PROPERTY_PREFIX = 'https://bigwide.net/ns/pups#'
 
+/** The namespace of the properties apps may remove. */
+const BIGWIDE_NS = 'https://bigwide.net/ns/'
+
 /** Rels nobody may register through PUPS ("Links"). */
 const reservedRels = new Set([PUPS_REL, IDENTITY_KEYS_REL, 'http://webfinger.net/rel/profile-page', 'me', 'authorization_endpoint', 'openid'])
 
@@ -167,7 +170,7 @@ export class HostMetaEditor {
   }
 
   /**
-   * Sets a shared top-level property. The last write wins; apps can't remove properties, only the owner can.
+   * Sets a shared top-level property. The last write wins. See {@link removeProperty} to remove one.
    * @throws {PupsError} `insufficient_scope` if the property isn't declared for a granted well-known path;
    *   `invalid_request` for an invalid value.
    */
@@ -177,6 +180,21 @@ export class HostMetaEditor {
     if (typeof value != 'string' || !value || value.length > maxPropertyLength || controlChars.test(value))
       throw new PupsError('invalid_request', `A property value must be a non-empty string of at most ${maxPropertyLength} characters without control characters (PUPS, Properties).`)
     await this.#post({ action: 'set-property', property, value }, `Setting ${property}`, options.signal)
+  }
+
+  /**
+   * Removes a shared top-level property, whoever set it; one that isn't set is no error. Only properties this session may
+   * also set ({@link allowedProperties}) and only those of `https://bigwide.net/ns/`. For a property with the URL of a
+   * file (e.g. the banner), delete the file afterwards.
+   * @throws {PupsError} `unsupported` if the server doesn't let apps remove properties (`server.propertyRemoval`);
+   *   `insufficient_scope` for any other property.
+   */
+  async removeProperty(property: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+    if (!this.allowedProperties().includes(property) || !property.startsWith(BIGWIDE_NS))
+      throw new PupsError('insufficient_scope', `The granted scopes don't allow removing "${property}" (PUPS, Properties).`)
+    if (!this.#session.server.propertyRemoval)
+      throw new PupsError('unsupported', `${new URL(this.#session.server.domain).host}'s server doesn't let apps remove properties: its configuration has no "property_removal": true (PUPS, Properties).`)
+    await this.#post({ action: 'remove-property', property }, `Removing ${property}`, options.signal)
   }
 
   /**
