@@ -1,6 +1,6 @@
 {
   "name": "pups-client",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "description": "Browser client and command line tool for Personal Upload Servers (PUPS, see bigwide.net): sign in with your domain and write files to it.",
   "license": "MIT",
   "repository": {

@@ -42,7 +42,7 @@ export type {
   PostResult,
   PupsMarker,
 } from './feed.js'
-export { ACCESS_PROPERTY, HostMetaEditor, accessLevel } from './host-meta.js'
+export { ACCESS_PROPERTY, HostMetaEditor, PROFILE_LINK_REL, WEB_LINK_REL, accessLevel, profileLinksOf } from './host-meta.js'
 export { PupsComments, commentFeedPath } from './comments.js'
 export { SUBMISSION_ENCRYPTION, encryptFeed, isEncryptedFeed, takesEncrypted } from './encryption.js'
 export type { EncryptedFeed } from './encryption.js'
@@ -55,7 +55,7 @@ export { accountHost, findHandles, handleText, itemHandles, visibleText } from '
 export { replyTarget } from './util.js'
 export type { InReplyTo } from './util.js'
 export type { HandleSource } from './handles.js'
-export type { AccessLevel, HostMetaDocument, HostMetaLink } from './host-meta.js'
+export type { AccessLevel, HostMetaDocument, HostMetaLink, NamedLink } from './host-meta.js'
 export { PupsError, isPupsError } from './errors.js'
 export type { PupsErrorCode } from './errors.js'
 export { IDENTITY_KEYS_REL, PUPS_REL, SUPPORTED_SPEC_VERSIONS, normalizeDomain } from './discovery.js'

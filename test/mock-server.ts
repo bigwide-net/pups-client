@@ -18,6 +18,8 @@ export interface MockOptions {
   domain?: string
   postFallback?: boolean
   hostMetaEndpoint?: boolean
+  /** Whether apps may edit the profile's links (`profile-links`). Default true. */
+  profileLinks?: boolean
   /** Whether apps may remove properties (`property_removal`). Default true. */
   propertyRemoval?: boolean
   /** Whether the server has a built-in receiver for comments (`comment_endpoint`). */
@@ -72,6 +74,7 @@ export function createMockServer(options: MockOptions = {}) {
     storage_base: `${origin}/files/`,
     public_base: `${origin}/files/`,
     scopes_supported: ['identify', 'write:/appdata/', 'write:/pups/private/notes/', 'read:/pups/private/notes/',
+      ...options.profileLinks ?? true ? ['profile-links'] : [],
       ...options.identityTokens ?? true ? ['identity-tokens'] : []],
     ...options.identityTokens ?? true ? { jwks_uri: `${origin}/pups/jwks.json` } : {},
     well_known_paths: [
@@ -373,6 +376,13 @@ export function createMockServer(options: MockOptions = {}) {
       }
       if (body.action == 'remove') {
         hostMeta.links = hostMeta.links.filter(l => currentRel(l.rel) != body.rel || l.href != body.href)
+        return new Response(null, { status: 204 })
+      }
+      if (body.action == 'set-links') {
+        if (!grant.scopes.includes('profile-links')) return apiError(403, 'insufficient_scope')
+        const named = (l: Record<string, unknown>) => /\/(web|profile)-link$/.test(String(l.rel))
+        if (JSON.stringify(hostMeta.links.filter(named).map(l => l.href)) != JSON.stringify(body.previous)) return apiError(409, 'conflict')
+        hostMeta.links = [...hostMeta.links.filter(l => !named(l)), ...body.links]
         return new Response(null, { status: 204 })
       }
       if (body.action == 'remove-property') {

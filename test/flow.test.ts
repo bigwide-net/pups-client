@@ -361,6 +361,28 @@ describe('host-meta.json', () => {
     expect(await errorCode(session.hostMeta.removeProperty('https://bigwide.net/ns/name'))).toBe('unsupported')
   })
 
+  it('replaces the web and profile links, and only those', async () => {
+    const { session, mock } = await connect({ scopes: ['profile-links'] })
+    const web = { rel: 'https://bigwide.net/ns/web-link', href: 'https://shop.example/', titles: { default: 'Shop' } } as const
+    const before = mock.state.hostMeta.links.slice()
+    expect([session.server.profileLinks, session.hasScope('profile-links')]).toEqual([true, true])
+    await session.hostMeta.setProfileLinks([web], [])
+    expect(mock.state.hostMeta.links).toEqual([...before, web])
+    expect(await errorCode(session.hostMeta.setProfileLinks([], []))).toBe('conflict')
+    expect(await errorCode(session.hostMeta.setProfileLinks([{ ...web, rel: 'https://bigwide.net/ns/feed' as any }], [web]))).toBe('insufficient_scope')
+    await session.hostMeta.setProfileLinks([], [web])
+    expect(mock.state.hostMeta.links).toEqual(before)
+  })
+
+  it('edits the profile\'s links only with the scope, and where the server offers it', async () => {
+    const { session } = await connect({ scopes: ['identify'] })
+    expect(await errorCode(session.hostMeta.setProfileLinks([], []))).toBe('insufficient_scope')
+    const old = await connect({ scopes: ['identify'], profileLinks: false })
+    expect(old.session.server.profileLinks).toBe(false)
+    expect(await errorCode(old.session.hostMeta.setProfileLinks([], []))).toBe('unsupported')
+    expect(await errorCode(connect({ scopes: ['profile-links'], profileLinks: false }))).toBe('invalid_scope')
+  })
+
   it('adds pages with titles and link properties, and orders them', async () => {
     const { session, mock } = await connect({ scopes: ['write:/pups/pages/'] })
     const rel = 'https://bigwide.net/ns/pages', hidden = 'https://bigwide.net/ns/webpup-hidden'

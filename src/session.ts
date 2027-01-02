@@ -11,6 +11,7 @@ import { isPrivate, publicUrl, resolvePath, scopeCovers, storageUrl, validatePat
 import {
   appDataPathOf, clientHostOf, expandScopes, readScopePath, readScopePaths, scopesAllowReading, scopesCoverPath, writeScopePath,
   writeScopePaths, type Scope,
+  PROFILE_LINKS_SCOPE,
 } from './scopes.js'
 import type { SessionRecord, TokenStore } from './store/token-store.js'
 import type { TabChannel } from './tabs.js'
@@ -189,7 +190,7 @@ export class PupsSession {
    */
   hasScope(scope: Scope): boolean {
     const [expanded] = expandScopes([scope], this.clientId)
-    if (expanded == 'identify' || expanded == IDENTITY_SCOPE) return this.scopes.includes(expanded)
+    if (expanded == 'identify' || expanded == IDENTITY_SCOPE || expanded == PROFILE_LINKS_SCOPE) return this.scopes.includes(expanded)
     const read = readScopePath(expanded!)
     const path = read ?? writeScopePath(expanded!)
     return path !== undefined && (read === undefined ? writeScopePaths : readScopePaths)(this.scopes).some(granted => scopeCovers(granted, path))

@@ -14,8 +14,13 @@ import { isPrivate, scopeCovers } from './paths.js'
  *   Public files need no read scope.
  * - `'identity-tokens'`: getting identity tokens, which prove to other servers that the owner acts through the app
  *   (Identity Tokens). Only if `server.identityTokens`; the owner confirms it separately (step-up).
+ * - `'profile-links'`: replacing the web and profile links of the owner's profile, see `hostMeta.setProfileLinks()`. Only if
+ *   `server.profileLinks`; the owner confirms it separately (step-up).
  */
-export type Scope = 'identify' | 'appdata' | 'identity-tokens' | `write:/${string}` | `read:/${string}`
+export type Scope = 'identify' | 'appdata' | 'profile-links' | 'identity-tokens' | `write:/${string}` | `read:/${string}`
+
+/** The scope of `hostMeta.setProfileLinks()` (PUPS "Profile links"). */
+export const PROFILE_LINKS_SCOPE = 'profile-links'
 
 /** The host of the `client_id`, which names the app's own directory. */
 export const clientHostOf = (clientId: string) => new URL(clientId).hostname
@@ -73,12 +78,16 @@ export function validateScopes(scopes: readonly string[], server: PupsServer, cl
       if (server.identityTokens) continue
       throw new PupsError('invalid_scope', `"${scope}": ${new URL(server.domain).host} doesn't issue identity tokens (${IDENTITY_SCOPE} is missing from scopes_supported). Check server.identityTokens before asking (Identity Tokens).`)
     }
+    if (scope == PROFILE_LINKS_SCOPE) {
+      if (server.profileLinks) continue
+      throw new PupsError('invalid_scope', `"${scope}": ${new URL(server.domain).host} doesn't let apps edit the profile's links (${PROFILE_LINKS_SCOPE} is missing from scopes_supported). Check server.profileLinks before asking (PUPS, Profile links).`)
+    }
     const read = readScopePath(scope)
     if (read !== undefined && !read.startsWith('/pups/private/'))
       throw new PupsError('invalid_scope', `"${scope}": read scopes exist only for private paths in /pups/private/. Public files need no read scope, and an app's own private folder is covered by 'appdata' (PUPS, Scopes).`)
     const path = read ?? writeScopePath(scope)
     if (path === undefined)
-      throw new PupsError('invalid_scope', `"${scope}" is not a PUPS scope. Use 'identify', 'appdata', 'identity-tokens', 'write:/<path>' or 'read:/pups/private/<path>' (PUPS, Scopes).`)
+      throw new PupsError('invalid_scope', `"${scope}" is not a PUPS scope. Use 'identify', 'appdata', 'profile-links', 'identity-tokens', 'write:/<path>' or 'read:/pups/private/<path>' (PUPS, Scopes).`)
     if (path == appDataPath && read === undefined) continue
     if (path.startsWith('/appdata/'))
       throw new PupsError('invalid_scope', `"${scope}": an app may only ask for its own directory, ${appDataPath}. Use the 'appdata' shorthand (PUPS, Scopes).`)

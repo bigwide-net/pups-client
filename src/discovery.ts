@@ -78,6 +78,11 @@ export interface PupsServer {
    */
   identityTokens: boolean
   /**
+   * Whether apps may edit the web and profile links of the owner's profile: the server lists `profile-links` in
+   * `scopes_supported`. Check it before asking for the scope `profile-links`. See `hostMeta.setProfileLinks()`.
+   */
+  profileLinks: boolean
+  /**
    * Whether the server has no owner yet (`setup_required`). A login still works: its page first sets up the server,
    * then goes on with the consent screen. Tell the user, who needs the setup secret they chose when they installed it.
    */
@@ -232,6 +237,7 @@ export function parseConfig(json: unknown, domain: string, identityHosts: string
     keptFeeds: raw.kept_feeds === true,
     ...jwksUri ? { jwksUri } : {},
     identityTokens: scopesSupported.includes(IDENTITY_SCOPE),
+    profileLinks: !!hostMetaEndpoint && scopesSupported.includes('profile-links'),
     setupRequired: raw.setup_required === true,
     maxUploadBytes: maxUploadBytes as number,
     specVersion,

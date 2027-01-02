@@ -88,6 +88,9 @@ await session.hostMeta.addLink({ rel: 'https://app.example/rel/index', href: 'in
 await session.hostMeta.addLink({ rel: 'https://bigwide.net/ns/pages', href: '/pups/pages/imprint.md', type: 'text/markdown',
   titles: { default: 'Imprint' }, properties: { 'https://bigwide.net/ns/webpup-hidden': 'true' } })
 await session.hostMeta.orderLinks('https://bigwide.net/ns/pages', [/* every page link's href, from hostMeta.get() */])
+// The links of the profile, the only ones that may lead to other sites (scope 'profile-links', if server.profileLinks).
+const links = profileLinksOf(await session.hostMeta.get())
+await session.hostMeta.setProfileLinks([...links as NamedLink[], { rel: WEB_LINK_REL, href: 'https://shop.example.com/', titles: { default: 'My shop' } }], links)
 await session.logout()
 ```
 

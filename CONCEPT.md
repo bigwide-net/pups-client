@@ -243,7 +243,7 @@ interface PupsServer {
 ### Scopes
 
 ```ts
-type Scope = 'identify' | 'appdata' | 'identity-tokens' | `write:/${string}` | `read:/${string}`
+type Scope = 'identify' | 'appdata' | 'profile-links' | 'identity-tokens' | `write:/${string}` | `read:/${string}`
 ```
 
 - `'identify'` is passed through. With it alone, the session can't write, and the server may issue no refresh token.
@@ -404,6 +404,7 @@ interface HostMetaEditor {
   removeLink(link: { rel: string; href: string }): Promise<void>
   setProperty(property: string, value: string): Promise<void>
   removeProperty(property: string): Promise<void>
+  setProfileLinks(links: NamedLink[], previous: HostMetaLink[]): Promise<void>
 }
 ```
 
@@ -411,6 +412,7 @@ interface HostMetaEditor {
 - `allowsRel()` and `allowedProperties()` follow the RFC: for a file under a well-known path, the `rels` and `properties` declared for that path in `wellKnownPaths`, if its scope is granted; for a file in the app's own directory, URI rels on the client host (with or without `www.`). Calls outside them fail with `insufficient_scope` before any request.
 - Some rules are known only to the server: which rels are **single-valued** and which properties take a **URL** as their value come from the bigwide.net list of well-known paths and are not in the configuration document. The library therefore can't check them in advance. A taken single-valued rel ends with `conflict`; a URL value outside the granted scope ends with `insufficient_scope` or `invalid_request`, as the server answers.
 - `removeProperty` removes only properties the session may also set, and only those of `https://bigwide.net/ns/`; others fail with `insufficient_scope` before any request. It throws `unsupported` if the server doesn't declare `property_removal` (`server.propertyRemoval`).
+- `setProfileLinks` replaces the web and profile links of Site Profiles, the only links that may lead to other sites. It needs the scope `profile-links` (`server.profileLinks`), and `previous`, the links as read before (`profileLinksOf(await hostMeta.get())`); if they changed since, it throws `conflict`.
 - `setProperty` checks what it can: a non-empty string of at most 2,048 characters without control characters.
 - If `available` is false, every write method throws `unsupported`.
 

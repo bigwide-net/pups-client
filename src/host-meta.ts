@@ -1,7 +1,7 @@
 import { IDENTITY_KEYS_REL, PUPS_REL } from './discovery.js'
 import { errorFromResponse, PupsError } from './errors.js'
 import { pathFromPublicUrl, wellKnownEntryFor } from './paths.js'
-import { writeScopePaths } from './scopes.js'
+import { PROFILE_LINKS_SCOPE, writeScopePaths } from './scopes.js'
 import type { PupsSession } from './session.js'
 import { controlChars, fetchWithTimeout, isSameHostOrWww, parseUrl } from './util.js'
 
@@ -37,6 +37,21 @@ export function accessLevel(link: Pick<HostMetaLink, 'properties'>): AccessLevel
   if (value == null || value == 'public') return 'public'
   return value == 'personal' || value == 'optional' ? value : 'restricted'
 }
+
+/** The relations of the profile's named links (Site Profiles "Links"): a web page, and the profile of another domain. */
+export const WEB_LINK_REL = 'https://bigwide.net/ns/web-link'
+export const PROFILE_LINK_REL = 'https://bigwide.net/ns/profile-link'
+
+/** A named link of the profile. The `href` of a profile link is `https://<domain>/`. */
+export interface NamedLink {
+  rel: typeof WEB_LINK_REL | typeof PROFILE_LINK_REL
+  href: string
+  titles?: Record<string, string>
+}
+
+/** The web and profile links of a `host-meta.json`, in their order, as `setProfileLinks()` takes them. */
+export const profileLinksOf = (document: HostMetaDocument): HostMetaLink[] =>
+  (document.links ?? []).filter(l => l?.rel == WEB_LINK_REL || l?.rel == PROFILE_LINK_REL)
 
 /** `host-meta.json` (RFC 6415, JSON form). */
 export interface HostMetaDocument {
@@ -161,6 +176,28 @@ export class HostMetaEditor {
   async orderLinks(rel: string, hrefs: string[], options: { signal?: AbortSignal } = {}): Promise<void> {
     const urls = hrefs.map(h => /^[a-z][a-z0-9+.-]*:/i.test(h) ? h : this.#target(h).url)
     await this.#post({ action: 'order', rel, hrefs: urls }, `Ordering the ${rel} links`, options.signal)
+  }
+
+  /**
+   * Replaces the web and profile links of the owner's profile (PUPS "Profile links"), whoever added them: the only links
+   * an app may point to other sites. All other links stay as they are. Needs the scope `profile-links`.
+   * @param previous The links as read before ({@link profileLinksOf} of {@link get}): if they have changed since, the
+   *   server refuses.
+   * @throws {PupsError} `unsupported` if the server doesn't offer it (`server.profileLinks`), `insufficient_scope` without
+   *   the scope, `conflict` if the links changed since `previous` was read.
+   */
+  async setProfileLinks(links: readonly NamedLink[], previous: readonly HostMetaLink[], options: { signal?: AbortSignal } = {}): Promise<void> {
+    if (!this.#session.scopes.includes(PROFILE_LINKS_SCOPE)) {
+      if (!this.#session.server.profileLinks)
+        throw new PupsError('unsupported', `${new URL(this.#session.server.domain).host}'s server doesn't let apps edit the profile's links (PUPS, Profile links).`)
+      throw new PupsError('insufficient_scope', `The session has no ${PROFILE_LINKS_SCOPE} scope. Log in again and ask for it.`)
+    }
+    const bad = links.find(l => l.rel != WEB_LINK_REL && l.rel != PROFILE_LINK_REL)
+    if (bad) throw new PupsError('insufficient_scope', `"${bad.rel}" is no web or profile link: other links may only point to the app's own files (PUPS, Links).`)
+    await this.#post({
+      action: 'set-links', links: links.map(({ rel, href, titles }) => ({ rel, href, ...titles && { titles } })),
+      previous: previous.map(l => l.href ?? null),
+    }, "Changing the profile's links", options.signal)
   }
 
   /** Removes a link the app added. Links of the owner and of other apps are never touched by the server. */
